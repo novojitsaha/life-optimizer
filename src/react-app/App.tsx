@@ -17,6 +17,8 @@ import { Chat } from "@/pages/Chat";
 import { Memory } from "@/pages/Memory";
 import { Today } from "@/pages/Today";
 import { Habits } from "@/pages/Habits";
+import { Calendar } from "@/pages/Calendar";
+import { Goals } from "@/pages/Goals";
 import { useRoute } from "@/router";
 import { categoryCssVars } from "@/theme";
 
@@ -42,6 +44,10 @@ function Page() {
 			return <Today params={params} />;
 		case "/habits":
 			return <Habits />;
+		case "/calendar":
+			return <Calendar params={params} />;
+		case "/goals":
+			return <Goals params={params} />;
 		default:
 			return <Dashboard params={params} />;
 	}

@@ -266,6 +266,13 @@ export type EditScope = "this" | "following" | "all";
 // ---------------------------------------------------------------------------
 // API responses
 
+/** One day of the month view: active habits due that day and how many were done. */
+export interface HabitDaySummary {
+	date: string;
+	due: number;
+	done: number;
+}
+
 export type HabitWithStats = Habit & { stats: HabitStats; goal_title: string | null };
 
 export type GoalWithProgress = Goal & {

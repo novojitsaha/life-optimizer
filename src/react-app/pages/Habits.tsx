@@ -152,7 +152,7 @@ export function Habits() {
 								{h.kind === "avoid" && h.stats.days_since_last_slip !== null && (
 									<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
 										<Flame className="size-3.5" aria-hidden="true" />
-										{h.stats.last_slip ? `${h.stats.days_since_last_slip} days since the last slip` : `No slips since ${h.start_date}`}
+										{h.stats.last_slip ? `${h.stats.days_since_last_slip} ${h.stats.days_since_last_slip === 1 ? "day" : "days"} since the last slip` : `No slips since ${h.start_date}`}
 									</p>
 								)}
 								<div className="flex flex-wrap items-center justify-between gap-2">
