@@ -12,7 +12,8 @@
 // suggestion); the gym charge missing in November; an unusually large Albert
 // Heijn charge; a double-charged Zalando order; a large first-time MediaMarkt
 // purchase; bank fees; transfers between own accounts; Albert Heijn name
-// variants ("AH", "AH to go") merged under Albert Heijn; and budgets.
+// variants ("AH", "AH to go") merged under Albert Heijn; and budgets. Life
+// data: habits with 60 days of ticks, goals with check-ins, and events.
 
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdtempSync } from "node:fs";
@@ -174,6 +175,87 @@ sql.push(
 			}
 		}
 	}
+}
+
+// Life: 6 habits, 4 goals and events, with 60 days of habit ticks ending
+// today, so the Today, Habits, Goals and Calendar pages have data.
+{
+	let seed = 11;
+	const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+	const DAY = 86_400_000;
+	const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date());
+	const today = Date.parse(`${todayStr}T00:00:00Z`);
+	const d = (offset) => new Date(today + offset * DAY).toISOString().slice(0, 10);
+	const dow = (offset) => (new Date(today + offset * DAY).getUTCDay() + 6) % 7; // 0 = Monday
+	sql.push(
+		"DELETE FROM event_exceptions;",
+		"DELETE FROM events;",
+		"DELETE FROM calendar_sources;",
+		"DELETE FROM habit_logs;",
+		"DELETE FROM habits;",
+		"DELETE FROM goal_checkins;",
+		"DELETE FROM goals;",
+	);
+	const goal = (g) =>
+		`INSERT INTO goals (id, title, why, area, horizon, metric, direction, baseline_value, target_value, unit, aggregate, finance_rule, start_date, target_date) VALUES (${[
+			g.id, g.title, g.why, g.area, g.horizon, g.metric, g.direction, g.baseline, g.target, g.unit, g.aggregate ?? "latest", g.rule ? JSON.stringify(g.rule) : null, g.start, g.due,
+		].map(q).join(", ")});`;
+	sql.push(
+		goal({ id: "seed-goal-half", title: "Run a half marathon", why: "Prove I can train consistently", area: "fitness", horizon: "quarter", metric: "manual", direction: "at_least", baseline: 0, target: 300, unit: "km", aggregate: "sum", start: d(-60), due: d(60) }),
+		goal({ id: "seed-goal-gym", title: "Gym 80% of planned days", why: null, area: "fitness", horizon: "quarter", metric: "habits", direction: "at_least", baseline: null, target: 80, unit: "%", start: d(-60), due: d(30) }),
+		goal({ id: "seed-goal-eatout", title: "Restaurants under €150 a month", why: "Save for the trip", area: "finance", horizon: "year", metric: "finance", direction: "at_most", baseline: null, target: 150, unit: "EUR", rule: { measure: "category_spend", category: "Restaurants", per: "month" }, start: "2026-06-01", due: null }),
+		goal({ id: "seed-goal-weight", title: "Weigh 75 kg", why: null, area: "health", horizon: "quarter", metric: "manual", direction: "at_most", baseline: 80, target: 75, unit: "kg", start: d(-60), due: d(10) }),
+	);
+	for (let i = -58; i <= 0; i += 3) sql.push(`INSERT INTO goal_checkins (goal_id, date, value) VALUES ('seed-goal-half', ${q(d(i))}, ${Math.round((4 + rnd() * 8) * 10) / 10});`);
+	for (let i = -56; i <= 0; i += 7) sql.push(`INSERT INTO goal_checkins (goal_id, date, value) VALUES ('seed-goal-weight', ${q(d(i))}, ${Math.round((80 - ((i + 60) / 60) * 3 + rnd() * 0.6) * 10) / 10});`);
+
+	const habits = [
+		{ id: "seed-habit-gym", name: "Gym", kind: "build", goal: "seed-goal-gym", area: "fitness", schedule: "weekdays", weekdays: 1 + 4 + 16, icon: "dumbbell", p: 0.8 },
+		{ id: "seed-habit-read", name: "Read 20 minutes", kind: "build", area: "learning", schedule: "daily", icon: "book-open", p: 0.85 },
+		{ id: "seed-habit-water", name: "Drink water", kind: "build", area: "health", schedule: "daily", target: 8, unit: "glasses", icon: "glass-water", p: 0.7 },
+		{ id: "seed-habit-run", name: "Run", kind: "build", goal: "seed-goal-half", area: "fitness", schedule: "per_week", per_week: 3, icon: "footprints", p: 0.45 },
+		{ id: "seed-habit-sugar", name: "No sugar", kind: "avoid", area: "nutrition", schedule: "daily", icon: "candy-off", p: 0.9 },
+		{ id: "seed-habit-phone", name: "No phone in bed", kind: "avoid", area: "sleep", schedule: "daily", icon: "smartphone", p: 0.75 },
+	];
+	habits.forEach((h, i) => {
+		sql.push(
+			`INSERT INTO habits (id, name, kind, goal_id, area, schedule, weekdays, per_week, target_count, unit, start_date, icon, sort_order) VALUES (${[
+				h.id, h.name, h.kind, h.goal ?? null, h.area, h.schedule, h.weekdays ?? null, h.per_week ?? null, h.target ?? 1, h.unit ?? null, d(-60), h.icon, i,
+			].map(q).join(", ")});`,
+		);
+		for (let o = -60; o < 0; o++) {
+			if (h.schedule === "weekdays" && !(h.weekdays & (1 << dow(o)))) continue;
+			const r = rnd();
+			if (r < 0.03) sql.push(`INSERT INTO habit_logs (habit_id, date, status, count) VALUES (${q(h.id)}, ${q(d(o))}, 'skipped', 0);`);
+			else if (r < h.p + 0.03) sql.push(`INSERT INTO habit_logs (habit_id, date, status, count) VALUES (${q(h.id)}, ${q(d(o))}, 'done', ${h.target ?? 1});`);
+			else if (h.kind === "avoid" || h.schedule !== "per_week") sql.push(`INSERT INTO habit_logs (habit_id, date, status, count) VALUES (${q(h.id)}, ${q(d(o))}, 'missed', 0);`);
+		}
+	});
+	// Today: a few already ticked.
+	sql.push(
+		"INSERT INTO habit_logs (habit_id, date, status, count) VALUES ('seed-habit-read', " + q(d(0)) + ", 'done', 1);",
+		"INSERT INTO habit_logs (habit_id, date, status, count) VALUES ('seed-habit-water', " + q(d(0)) + ", 'done', 3);",
+	);
+
+	const tz = "Europe/Amsterdam";
+	const ev = (id, title, start, end, extra = {}) =>
+		`INSERT INTO events (id, title, start, end, timezone, all_day, rrule, location, area, habit_id, created_by) VALUES (${[
+			id, title, start, end, tz, extra.allDay ? 1 : 0, extra.rrule ?? null, extra.location ?? null, extra.area ?? null, extra.habit ?? null, extra.by ?? "user",
+		].map(q).join(", ")});`;
+	// Timed events as UTC instants (Amsterdam is UTC+1 in winter; good enough for seed data).
+	const at = (offset, hh, mm = 0) => `${d(offset)}T${String(hh - 1).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00.000Z`;
+	const monday = -dow(0);
+	sql.push(
+		ev("seed-ev-standup", "Team standup", at(monday - 28, 9, 30), at(monday - 28, 9, 45), { rrule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", area: "work" }),
+		ev("seed-ev-gym", "Gym", at(monday - 28, 18), at(monday - 28, 19), { rrule: "FREQ=WEEKLY;BYDAY=MO,WE,FR", area: "fitness", habit: "seed-habit-gym" }),
+		ev("seed-ev-longrun", "Long run", at(monday - 23, 9), at(monday - 23, 10, 30), { rrule: "FREQ=WEEKLY;BYDAY=SA", area: "fitness", habit: "seed-habit-run", location: "Vondelpark" }),
+		ev("seed-ev-dentist", "Dentist", at(2, 14), at(2, 14, 45), { location: "Tandarts Centrum", area: "health" }),
+		ev("seed-ev-dinner", "Dinner with Sam", at(1, 19, 30), at(1, 22), { location: "De Kas", area: "relationships", by: "ai" }),
+		ev("seed-ev-review", "Quarterly review", at(9, 10), at(9, 11, 30), { area: "work" }),
+		ev("seed-ev-trip", "Weekend in Ghent", d(monday + 12), d(monday + 15), { allDay: true, area: "relationships" }),
+		ev("seed-ev-rent", "Pay rent", "2026-01-01", "2026-01-02", { allDay: true, rrule: "FREQ=MONTHLY;BYMONTHDAY=1", area: "finance" }),
+	);
+	sql.push(`INSERT INTO event_exceptions (event_id, occurrence_date, cancelled) VALUES ('seed-ev-standup', ${q(d(monday + 3))}, 1);`);
 }
 
 const dir = mkdtempSync(join(tmpdir(), "seed-"));
