@@ -1,4 +1,4 @@
-import { Brain, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Wallet } from "lucide-react";
+import { Brain, CalendarCheck, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Wallet } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -18,6 +18,8 @@ export const NAV = [
 	{ path: "/", title: "Dashboard", icon: LayoutDashboard },
 	{ path: "/chat", title: "Chat", icon: MessageSquare },
 	{ path: "/memory", title: "Memory", icon: Brain },
+	{ path: "/today", title: "Today", icon: CalendarCheck },
+	{ path: "/habits", title: "Habits", icon: ListChecks },
 	{ path: "/transactions", title: "Transactions", icon: ReceiptText },
 	{ path: "/subscriptions", title: "Subscriptions", icon: CalendarClock },
 	{ path: "/budgets", title: "Budgets", icon: PiggyBank },
@@ -26,8 +28,10 @@ export const NAV = [
 ];
 
 // Sidebar sections by path; a page without an entry lands in the first section.
-const SECTIONS = ["Insights", "Money", "Data"] as const;
+const SECTIONS = ["Insights", "Life", "Money", "Data"] as const;
 const SECTION_OF: Record<string, (typeof SECTIONS)[number]> = {
+	"/today": "Life",
+	"/habits": "Life",
 	"/transactions": "Money",
 	"/subscriptions": "Money",
 	"/budgets": "Money",

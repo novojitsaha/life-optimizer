@@ -20,6 +20,7 @@ export async function dayOverview(db: D1Database, date: string | undefined, getD
 	]);
 	return {
 		date: day,
+		today,
 		weekday: new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }),
 		timezone,
 		is_today: day === today,

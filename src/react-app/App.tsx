@@ -15,6 +15,8 @@ import { Transactions } from "@/pages/Transactions";
 import { Usage } from "@/pages/Usage";
 import { Chat } from "@/pages/Chat";
 import { Memory } from "@/pages/Memory";
+import { Today } from "@/pages/Today";
+import { Habits } from "@/pages/Habits";
 import { useRoute } from "@/router";
 import { categoryCssVars } from "@/theme";
 
@@ -36,6 +38,10 @@ function Page() {
 			return <Memory />;
 		case "/usage":
 			return <Usage />;
+		case "/today":
+			return <Today params={params} />;
+		case "/habits":
+			return <Habits />;
 		default:
 			return <Dashboard params={params} />;
 	}
