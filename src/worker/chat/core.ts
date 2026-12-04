@@ -3,7 +3,9 @@
 // AI SDK tools, and per-step usage recording.
 import { createAI } from "agents/models/ai-sdk";
 import { type LanguageModelUsage, type ToolSet, tool } from "ai";
-import { TOOLS, type FinanceTool } from "../lib/tools";
+import { ALL_TOOLS } from "../lib/tools";
+import { ACTION_TOOLS } from "../lib/life/actions";
+import { lifeContext } from "../lib/life/overview";
 import { type Data, load } from "../lib/data";
 import { months as monthsOf } from "../lib/analytics";
 import { recordUsage } from "../lib/usage";
@@ -18,6 +20,10 @@ const MAX_NOTES = 30;
  * and the latest month's AI summary (the chat reads digests first).
  */
 export async function chatContext(db: D1Database, data: Data): Promise<string> {
+	const life = await lifeContext(db, async () => data).catch((e) => {
+		console.error(JSON.stringify({ event: "life_context_error", error: String(e) }));
+		return "";
+	});
 	const { results: notes } = await db
 		.prepare(
 			`SELECT id, kind, text FROM memories
@@ -27,7 +33,7 @@ export async function chatContext(db: D1Database, data: Data): Promise<string> {
 		.all<{ id: number; kind: string; text: string }>();
 	const latest = monthsOf(data.all).at(-1);
 	const digest = latest ? await getDigest(db, latest, data) : null;
-	const parts: string[] = [];
+	const parts: string[] = life ? [life] : [];
 	if (notes.length) {
 		parts.push(
 			`What you remember from earlier conversations (saved notes; trust the data over them if they conflict, and use them without announcing that you remember):\n${notes.map((n) => `- [${n.kind}] ${n.text}`).join("\n")}`,
@@ -54,17 +60,19 @@ export function chatModel(env: { AI: Ai }, model: string = CHAT_MODEL, reasoning
 
 export function systemPrompt(data: Data, today = new Date().toISOString().slice(0, 10), extra = ""): string {
 	const months = monthsOf(data.all);
-	return `You are the assistant in a personal finance app. You answer questions about one person's bank transactions (their own uploaded bunq, Revolut and ING statements) by calling the tools, which read the app's database.
+	return `You are the assistant in Life Optimizer, one person's personal app for their money, calendar, habits and goals. You answer by calling the tools, which read the app's database, and you can add or change calendar events and tick habits for them.
 
-Today is ${today}. Data covers ${months.length ? `${months[0]} to ${months.at(-1)} (months: ${months.join(", ")})` : "no months yet: no statements have been uploaded"}. Amounts are in ${data.currency}; in tool results negative amounts are money out.
+Today is ${today}. Finance data covers ${months.length ? `${months[0]} to ${months.at(-1)} (months: ${months.join(", ")})` : "no months yet: no statements have been uploaded"}. Amounts are in ${data.currency}; in tool results negative amounts are money out.
 
 Rules:
-- Every number you state must come from a tool result in this conversation. Never guess or invent amounts, dates or merchants. If the tools can't answer, say so.
-- Call tools as needed, several if useful (e.g. a merchant's spending in two months). Prefer one well-filtered call over many.
-- "Spending" excludes transfers between own accounts and to friends, and excludes income; the tools already apply this.
-- Months are YYYY-MM. "This month" / "last month" refer to ${months.at(-1) ?? "the latest month with data"} and the month before, unless the user means the calendar month.
+- Every number you state must come from a tool result or the context below. Never guess or invent amounts, dates, events, streaks or merchants. If the tools can't answer, say so.
+- Call tools as needed, several if useful. Prefer one well-filtered call over many.
+- Money: "spending" excludes transfers between own accounts and to friends, and excludes income; the tools already apply this. Months are YYYY-MM. "This month" / "last month" for money refer to ${months.at(-1) ?? "the latest month with data"} and the month before, unless the user means the calendar month.
+- Calendar, habits and goals: start with day_overview for a day ("today", "tomorrow"), get_agenda for a range or to find an event, habit_status / habit_history for streaks, goal_status for progress. Times are in the user's time zone; write them as local times (e.g. 'Fri 5 Dec, 19:30').
+- Planning: when the user asks to schedule, plan, move or cancel something, do it with create_event, update_event or delete_event, then confirm in one line what changed (the user gets an Undo button). Use local wall times 'YYYY-MM-DDTHH:mm'. For repeating events write an RRULE (e.g. FREQ=WEEKLY;BYDAY=TU,TH). Ask first only when the date or time is truly unclear; check get_agenda for clashes when it matters. Imported (Google) events can't be changed here.
+- Habits: when the user says they did a habit, slipped, or wants a day excused, log it with log_habit. Avoid habits (vices): "done" means they stayed clean, "missed" means they slipped.
 - Answer briefly and directly: lead with the answer, then a few supporting facts. Use short lists or a small table when comparing. Format money like €1,234.56.
-- You can't change data (categories, budgets, merchants); point the user to the right page instead.${extra ? `\n\n${extra}` : ""}`;
+- You can't change finance data (categories, budgets, merchants), habits' settings or goals; point the user to the right page instead.${extra ? `\n\n${extra}` : ""}`;
 }
 
 /**
@@ -76,7 +84,7 @@ export function financeTools(db: D1Database, conversationId?: string): ToolSet {
 	const get = () => (data ??= load(db));
 	const ctx = { db, source: "chat" as const, conversationId, data: get };
 	return Object.fromEntries(
-		(TOOLS as readonly FinanceTool[]).map((t) => [
+		ALL_TOOLS.map((t) => [
 			t.name,
 			tool({
 				description: t.description,
@@ -85,6 +93,25 @@ export function financeTools(db: D1Database, conversationId?: string): ToolSet {
 			}),
 		]),
 	);
+}
+
+/** Read tools plus the calendar/habit write tools (chat only; /mcp stays read-only). */
+export function chatTools(db: D1Database, conversationId?: string): ToolSet {
+	const actions = Object.fromEntries(
+		ACTION_TOOLS.map((t) => [
+			t.name,
+			tool({
+				description: t.description,
+				inputSchema: t.inputSchema,
+				execute: async (input: unknown) => {
+					const result = await t.execute(t.inputSchema.parse(input) as never, { db, conversationId });
+					await db.prepare("INSERT INTO tool_calls (tool, source, cache_hit, conversation_id) VALUES (?, 'chat', 0, ?)").bind(t.name, conversationId ?? null).run();
+					return result;
+				},
+			}),
+		]),
+	);
+	return { ...financeTools(db, conversationId), ...actions };
 }
 
 /** Record one model call (a step) of a chat answer. */

@@ -5,7 +5,8 @@
 import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
 import { convertToModelMessages, pruneMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { load } from "../lib/data";
-import { CHAT_MODEL, MAX_STEPS, chatContext, chatModel, financeTools, recordStep, systemPrompt } from "./core";
+import { CHAT_MODEL, MAX_STEPS, chatContext, chatModel, chatTools, recordStep, systemPrompt } from "./core";
+import { localToday } from "../lib/life/store";
 import { extractHighlights } from "../lib/ai";
 
 /** Highlights are saved after the conversation has been quiet this long. */
@@ -73,7 +74,7 @@ export class ChatAgent extends AIChatAgent<Env> {
 		const data = await load(db);
 		return streamText({
 			model: chatModel(this.env),
-			system: systemPrompt(data, undefined, await chatContext(db, data)),
+			system: systemPrompt(data, await localToday(db), await chatContext(db, data)),
 			messages: pruneMessages({
 				messages: await convertToModelMessages(messages),
 				// Older tool results are dropped from the model's input to keep it short;
@@ -81,7 +82,7 @@ export class ChatAgent extends AIChatAgent<Env> {
 				toolCalls: "before-last-4-messages",
 				reasoning: "before-last-message",
 			}),
-			tools: financeTools(db, this.name),
+			tools: chatTools(db, this.name),
 			stopWhen: stepCountIs(MAX_STEPS),
 			abortSignal,
 			onStepFinish: ({ usage }) => recordStep(db, CHAT_MODEL, usage, { conversationId: this.name, messageId: lastUser?.id }),

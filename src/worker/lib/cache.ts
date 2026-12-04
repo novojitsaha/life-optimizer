@@ -56,7 +56,7 @@ export async function runCached(tool: FinanceTool, input: unknown, ctx: ToolCall
 	if (hit) {
 		result = JSON.parse(hit.result);
 	} else {
-		result = await tool.execute(await ctx.data(), parsed as never, db);
+		result = await tool.execute(tool.lazyData ? (undefined as never) : await ctx.data(), parsed as never, db, ctx.data);
 		if (cacheable) await db
 			.prepare(
 				`INSERT INTO tool_cache (key, data_version, result) VALUES (?, ?, ?)

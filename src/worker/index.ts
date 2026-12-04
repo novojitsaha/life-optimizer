@@ -8,6 +8,8 @@ import { handleMcp } from "./mcp";
 import { bumpDataVersion } from "./lib/cache";
 import { memories } from "./routes/memories";
 import { digest } from "./routes/digest";
+import { life } from "./routes/life";
+import { syncAll } from "./lib/life/ics";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -15,8 +17,9 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 
 // Any successful change to the financial data (upload, delete, category,
 // merchant, recurring, budget or flag changes) bumps data_version, which
-// invalidates cached tool results. Chat, memory and digest routes don't.
-const NOT_DATA = /^\/api\/(conversations|memories|digest|usage)\b/;
+// invalidates cached tool results. Chat, memory, digest and life routes
+// (calendar, habits, goals: their tools are never cached) don't.
+const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|ai-actions)\b/;
 app.use("/api/*", async (c, next) => {
 	await next();
 	if (c.req.method !== "GET" && c.res.status < 400 && !NOT_DATA.test(c.req.path)) {
@@ -28,6 +31,7 @@ app.route("/api/usage", usage);
 app.route("/api/conversations", conversations);
 app.route("/api/memories", memories);
 app.route("/api/digest", digest);
+app.route("/api", life);
 app.route("/api", insights);
 app.all("/mcp", (c) => handleMcp(c.req.raw, c.env, c.executionCtx as ExecutionContext));
 
@@ -43,5 +47,9 @@ export default {
 	async fetch(request, env, ctx) {
 		// /agents/chat-agent/<conversation id>: the chat's WebSocket and HTTP endpoints.
 		return (await routeAgentRequest(request, env)) ?? app.fetch(request, env, ctx);
+	},
+	// Cron trigger (wrangler.jsonc): re-import Google calendars every 30 minutes.
+	async scheduled(_controller, env, ctx) {
+		ctx.waitUntil(syncAll(env.DB));
 	},
 } satisfies ExportedHandler<Env>;
