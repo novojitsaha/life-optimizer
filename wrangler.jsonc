@@ -4,6 +4,8 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
+	// Kept from before the repo was renamed to life-optimizer: a new name would
+	// deploy a new Worker, without the existing Durable Objects (chat history).
 	"name": "personal-finance-app",
 	"main": "./src/worker/index.ts",
 	"compatibility_date": "2025-10-08",

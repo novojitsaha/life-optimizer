@@ -1,6 +1,12 @@
-# Personal Finance App
+# Life Optimizer
 
-A personal finance app that analyzes bank statements and produces insights. It's under construction.
+A personal suite of life-optimization apps on one shared database, with an AI assistant that reads all of it. It's under construction.
+
+- **Finance** (built): analyzes bank statements and produces insights.
+- **Calendar, habits and goals** (in progress): events, daily habit ticks with streaks, and goals with measurable progress. See [the plan](https://claude.ai/artifact/CyKLEzHjuC9tLJwS7GExX5).
+- **Later:** meal planning and grocery lists, sports-watch data (activity, sleep), and a morning brief that checks each day against long-term goals.
+
+This repository was called `personal-finance-app`. The Cloudflare resources keep their original names (Worker `personal-finance-app`, D1 `personal-finance-db`, R2 `personal-finance-statements`): renaming the Worker would deploy a new one without the chat Durable Objects' data, and renaming D1 or R2 means creating new ones and copying the data over.
 
 ## Stack
 

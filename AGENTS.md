@@ -1,3 +1,16 @@
+# Agent instructions
+
+## Frontend: build with UI SDK
+
+All new frontend work (components, pages, interactions) follows UI SDK's agent workflow: https://ui-sdk.dev/docs/agents/build-with-an-agent. Read that page before starting frontend work.
+
+- **Docs first.** UI SDK (`@ui-sdk/react` + `@ui-sdk/core`, React 19+) is a library of behaviors (popups, lists, grids, typeahead, ...) that you assemble into components. Read `node_modules/@ui-sdk/react/docs/llms.txt` to see what is available; for custom components read `docs/core.md` (behaviors) and `docs/rendering.md` (rendering primitives) in the same package. These docs match the installed version, so prefer them over memory. If the packages aren't installed yet, install both with npm; if the install is blocked (for example by a release-age policy), stop and ask.
+- **Skill.** If your agent supports skills, install it with `npx skills@latest add vercel-labs/ui --skill ui-sdk`. Otherwise read the copy in `node_modules/@ui-sdk/core/skills/`.
+- **Describe the interaction before coding:** what opens, what owns the value (parent or component), keyboard behavior (arrows, Enter, Escape, focus moves) and what screen readers announce.
+- **Start small:** build a minimal version with one example usage, reusing public UI SDK components and behaviors where they fit, then iterate in small, specific changes.
+- **Style with the existing design system:** Tailwind v4 tokens in `src/react-app/index.css` and the look of the shadcn/ui components in `src/react-app/components/ui/`. Keep existing shadcn components; don't rewrite working UI just to switch libraries unless asked.
+- **Test before calling it done:** check the interaction (focus, keyboard, empty states, announcements) with `@ui-sdk/core/testing` where it applies, run `npm run typecheck`, `npm run lint` and the relevant tests, and report anything you couldn't verify.
+
 # Cloudflare Workers
 
 STOP. Your knowledge of Cloudflare Workers APIs and limits may be outdated. Always retrieve current documentation before any Workers, KV, R2, D1, Durable Objects, Queues, Vectorize, AI, or Agents SDK task.
