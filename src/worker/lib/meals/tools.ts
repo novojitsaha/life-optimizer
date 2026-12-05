@@ -9,6 +9,7 @@ import { listForWeek, planView, toWeekStart, type PlanView } from "./plans";
 import { localToday } from "../life/store";
 import { rateFor, suggestTargets, type Activity } from "./energy";
 import { targetFor } from "./nutrition";
+import { importState, searchProducts, type Product } from "./products";
 import { NEVO_CREDIT, bodyMetrics, findRecipe, getProfile, latestWeight, listTargets, searchIngredients, searchRecipes, setupGaps, type Recipe } from "./store";
 
 const tool = <S extends z.ZodObject>(t: FinanceTool<S>) => ({ cache: false, lazyData: true, ...t });
@@ -206,4 +207,37 @@ export const PLAN_TOOLS = [
 	}),
 ];
 
-export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS];
+/** A product in short form for the model. */
+export const productSummary = (p: Product) => ({
+	id: p.id,
+	name: p.name,
+	pack: p.pack_text ?? undefined,
+	price: p.price ?? undefined,
+	bonus: p.bonus_text ? `${p.bonus_text}${p.bonus_end ? ` until ${p.bonus_end}` : ""}` : undefined,
+	category: [p.category, p.subcategory].filter(Boolean).join(" / ") || undefined,
+	linked_ingredient: p.ingredient_id ?? undefined,
+	per_100g: p.kcal_100g != null ? { kcal: p.kcal_100g, protein_g: p.protein_100g, carbs_g: p.carbs_100g, fat_g: p.fat_100g } : undefined,
+	nutriscore: p.nutriscore ?? undefined,
+});
+
+export const PRODUCT_TOOLS = [
+	tool({
+		name: "search_products",
+		description:
+			"Search the stored Albert Heijn catalogue (Dutch product names work best: 'kipfilet', 'broccoli', 'volle yoghurt'). Returns pack size, price, bonus offers, aisle, and which ingredient a product is linked to. Also says when the catalogue was last imported. Use find_ah_products to search the live AH site when nothing fits.",
+		inputSchema: z.object({ query: z.string().min(1).max(80), limit: z.number().int().min(1).max(25).optional() }),
+		async execute(_d, q, db) {
+			const [products, state, count] = await Promise.all([
+				searchProducts(db, q.query, q.limit ?? 10),
+				importState(db),
+				db.prepare("SELECT count(*) AS n FROM products").first<{ n: number }>(),
+			]);
+			return {
+				products: products.map(productSummary),
+				catalogue: { products: count?.n ?? 0, last_import: state ? { status: state.status, started_at: state.started_at, items: state.items, error: state.error } : "never" },
+			};
+		},
+	}),
+];
+
+export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS];

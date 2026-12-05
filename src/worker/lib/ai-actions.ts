@@ -1,11 +1,14 @@
 // The undo log for changes the chat makes (ai_actions): shared by the
 // calendar/habit tools and the meal tools.
 import { z } from "zod";
+import type { ApifyConfig } from "./meals/ah";
 import { newId } from "./life/store";
 
 export interface ActionContext {
 	db: D1Database;
 	conversationId?: string;
+	/** Albert Heijn via Apify, when APIFY_TOKEN is set. */
+	apify?: ApifyConfig;
 }
 
 export interface ActionResult {
