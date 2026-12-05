@@ -3,7 +3,11 @@
 // shows its result at a glance (bars, deltas, transaction rows) instead of a
 // JSON dump. Unknown tools or result shapes fall back to the raw view.
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, ChevronRight, Loader2, ReceiptText, Store, Target, Wallet, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, CalendarDays, CalendarPlus, CalendarX, ChevronRight, CircleCheck, Flame, Loader2, ReceiptText, Store, Target, Undo2, Wallet, Wrench } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { undoAiAction } from "@/api";
+import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { CategoryDot } from "@/components/category-badge";
 import { formatDate, money, monthLabel, percent } from "@/format";
@@ -21,6 +25,15 @@ const TOOL_LABELS: Record<string, string> = {
 	budget_status: "Budgets",
 	unusual_charges: "Unusual charges",
 	get_digest: "Monthly summary",
+	day_overview: "Day overview",
+	get_agenda: "Calendar",
+	habit_status: "Habits",
+	habit_history: "Habit history",
+	goal_status: "Goals",
+	create_event: "Added to calendar",
+	update_event: "Changed event",
+	delete_event: "Deleted event",
+	log_habit: "Logged habit",
 };
 
 const TOOL_ICONS: Record<string, typeof Wrench> = {
@@ -33,6 +46,15 @@ const TOOL_ICONS: Record<string, typeof Wrench> = {
 	budget_status: Target,
 	unusual_charges: AlertTriangle,
 	get_digest: ReceiptText,
+	day_overview: CalendarDays,
+	get_agenda: CalendarDays,
+	habit_status: Flame,
+	habit_history: Flame,
+	goal_status: Target,
+	create_event: CalendarPlus,
+	update_event: CalendarDays,
+	delete_event: CalendarX,
+	log_habit: CircleCheck,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results are JSON from the worker */
@@ -47,6 +69,7 @@ export function ToolCard({ part }: { part: AnyToolPart }) {
 	const running = part.state === "input-streaming" || part.state === "input-available";
 	const out = part.state === "output-available" ? (part.output as Out) : null;
 	const view = out && !out.error && !out.message ? renderOutput(name, out) : null;
+	if (ACTIONS.has(name)) return <ActionCard name={name} running={running} out={out} errorText={part.state === "output-error" ? part.errorText : undefined} />;
 	const period = describeInput(part.input);
 	return (
 		<div data-slot="tool-card" className="animate-rise overflow-hidden rounded-xl border border-border/70 bg-card/60 text-xs shadow-xs">
@@ -111,6 +134,14 @@ function renderOutput(name: string, o: Out): ReactNode {
 			return Array.isArray(o.subscriptions) ? <Subscriptions o={o} cur={cur} /> : null;
 		case "budget_status":
 			return o.report ? <Budgets o={o} cur={cur} /> : null;
+		case "day_overview":
+			return Array.isArray(o.events) ? <DayView o={o} /> : null;
+		case "get_agenda":
+			return o.days ? <Agenda days={o.days} /> : null;
+		case "habit_status":
+			return Array.isArray(o.habits) ? <HabitRows habits={o.habits} /> : null;
+		case "goal_status":
+			return Array.isArray(o.goals) ? <GoalRows goals={o.goals} /> : null;
 		case "get_digest":
 			return typeof o.summary === "string" ? <p className="line-clamp-4 leading-relaxed text-muted-foreground">{o.summary.replace(/[*_#]/g, "")}</p> : null;
 		default:
@@ -299,6 +330,126 @@ function Budgets({ o, cur }: { o: Out; cur: string }) {
 					</li>
 				);
 			})}
+		</ul>
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Calendar, habits and goals
+
+const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit"]);
+
+/** A change the assistant made, with an Undo button. */
+function ActionCard({ name, running, out, errorText }: { name: string; running: boolean; out: Out; errorText?: string }) {
+	const [undone, setUndone] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const Icon = TOOL_ICONS[name] ?? Wrench;
+	const failed = !!errorText || (out && out.ok === false);
+	const undo = async () => {
+		setBusy(true);
+		try {
+			await undoAiAction(out.action_id);
+			setUndone(true);
+			toast.success("Undone");
+		} catch (e) {
+			if ((e as Error).message === "Already undone.") setUndone(true);
+			else toast.error((e as Error).message);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<div data-slot="tool-card" className={cn("animate-rise flex items-center gap-2 rounded-xl border px-3 py-2 text-xs shadow-xs", failed ? "border-destructive/40 bg-destructive/5" : "border-primary/30 bg-primary/5")}>
+			<span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary", running && "animate-pulse")}>
+				{running ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />}
+			</span>
+			<span className={cn("min-w-0 flex-1", undone && "text-muted-foreground line-through")}>
+				{running ? `${TOOL_LABELS[name]}…` : failed ? (errorText ?? out?.error ?? "Failed") : (out?.summary ?? TOOL_LABELS[name])}
+			</span>
+			{!running && !failed && out?.action_id && (
+				<Button size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" disabled={busy || undone} onClick={undo} aria-label={`Undo: ${out.summary}`}>
+					<Undo2 className="size-3.5" />
+					{undone ? "Undone" : "Undo"}
+				</Button>
+			)}
+		</div>
+	);
+}
+
+function EventRows({ events }: { events: Out[] }) {
+	return (
+		<ul className="space-y-1">
+			{events.slice(0, 8).map((e: Out) => (
+				<li key={`${e.event_id}|${e.occurrence_date}`} className="flex items-baseline gap-2">
+					<span className="w-20 shrink-0 text-muted-foreground tabular-nums">{e.time}</span>
+					<span className="truncate">{e.title}</span>
+					{e.location && <span className="truncate text-muted-foreground">· {e.location}</span>}
+				</li>
+			))}
+			{events.length > 8 && <li className="text-muted-foreground">+{events.length - 8} more</li>}
+		</ul>
+	);
+}
+
+function DayView({ o }: { o: Out }) {
+	const habits: Out[] = o.habits ?? [];
+	const done = habits.filter((h) => h.today === "done").length;
+	const due = habits.filter((h) => h.today !== "not_due").length;
+	return (
+		<div className="space-y-2">
+			<Stats items={[["Events", String(o.events.length)], ["Habits done", `${done}/${due}`], ["Goals to watch", String(o.goals_needing_attention?.length ?? 0)]]} />
+			{o.events.length > 0 && <EventRows events={o.events} />}
+		</div>
+	);
+}
+
+function Agenda({ days }: { days: Record<string, Out[]> }) {
+	const entries = Object.entries(days).slice(0, 7);
+	if (!entries.length) return <p className="text-muted-foreground">Nothing on the calendar.</p>;
+	return (
+		<div className="space-y-2">
+			{entries.map(([d, evs]) => (
+				<div key={d}>
+					<p className="mb-0.5 font-medium">{formatDate(d)}</p>
+					<EventRows events={evs} />
+				</div>
+			))}
+		</div>
+	);
+}
+
+function HabitRows({ habits }: { habits: Out[] }) {
+	return (
+		<ul className="space-y-1">
+			{habits.slice(0, 10).map((h: Out) => (
+				<li key={h.id} className="flex items-center gap-2">
+					<Flame className={cn("size-3.5 shrink-0", parseInt(h.current_streak) > 0 ? "text-orange-500" : "text-muted-foreground/50")} />
+					<span className="truncate">{h.name}</span>
+					<span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
+						{h.current_streak}
+						{num(h.rate_30) ? ` · ${percent(h.rate_30)}` : ""}
+					</span>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+const PACE: Record<string, string> = { ahead: "Ahead", on_track: "On track", behind: "Behind", achieved: "Achieved" };
+
+function GoalRows({ goals }: { goals: Out[] }) {
+	return (
+		<ul className="space-y-1">
+			{goals.slice(0, 8).map((g: Out) => (
+				<li key={g.id} className="flex items-center gap-2">
+					<Target className="size-3.5 shrink-0 text-muted-foreground" />
+					<span className="truncate">{g.title}</span>
+					<span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
+						{num(g.current) ? `${g.current}${g.target?.unit ? ` ${g.target.unit}` : ""}` : ""}
+						{g.pace ? ` · ${PACE[g.pace] ?? g.pace}` : ""}
+					</span>
+				</li>
+			))}
 		</ul>
 	);
 }

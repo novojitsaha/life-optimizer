@@ -43,6 +43,13 @@ const QUESTIONS: [string, Truth][] = [
 	["How much have I spent on transport over all my data?", async (t) => ({ numbers: [(await t("spending_by_category", {})).categories.find((c: { category: string }) => c.category === "Transport")?.amount ?? 0], tools: ["spending_by_category", "search_transactions", "get_overview"] })],
 	["How much did I save in September?", async (t) => ({ numbers: [(await t("get_overview", { month: "2026-09" })).totals.net], tools: ["get_overview"] })],
 	["Where did I spend the most money in October?", async (t) => ({ numbers: [(await t("get_overview", { month: "2026-10" })).top_merchants[0].amount], tools: ["get_overview", "search_transactions", "spending_by_category"] })],
+	// Calendar, habits and goals (seed data is relative to the real today).
+	["What's on my calendar today?", async () => ({ numbers: [], tools: ["day_overview", "get_agenda"] })],
+	["How long is my no-sugar streak?", async (t) => ({ numbers: [parseInt((await t("habit_status", { habit: "No sugar" })).habits[0].current_streak)], tools: ["habit_status", "habit_history", "day_overview"] })],
+	["Am I on track for the half marathon?", async (t) => ({ numbers: [(await t("goal_status", { goal: "half marathon" })).goals[0].current], tools: ["goal_status"] })],
+	["Which habits did I miss this week?", async () => ({ numbers: [], tools: ["habit_status", "habit_history", "day_overview"] })],
+	["How is my restaurant spending goal going?", async (t) => ({ numbers: [(await t("goal_status", { goal: "Restaurants" })).goals[0].current], tools: ["goal_status"] })],
+	["When is my dentist appointment?", async () => ({ numbers: [], tools: ["get_agenda", "day_overview"] })],
 ];
 
 /** Does the text contain the amount, in any common format (1,234.56 / 1234.56 / 1.234,56 / 1234.6)? */

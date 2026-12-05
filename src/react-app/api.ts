@@ -14,6 +14,20 @@ import type {
 } from "../shared/api";
 import type { Category } from "../shared/categories";
 import type { PreparedPdf } from "./pdf";
+import type {
+	CalendarEvent,
+	CalendarSourceInfo,
+	DayOverviewResponse,
+	EditScope,
+	EventInput,
+	GoalCheckin,
+	GoalInput,
+	GoalWithProgress,
+	HabitInput,
+	HabitLog,
+	HabitWithStats,
+	Occurrence,
+} from "../shared/life";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, init);
@@ -82,3 +96,35 @@ export const listMemories = () => request<Memory[]>("/api/memories");
 export const addMemory = (kind: string, text: string) => send<{ id: number }>("POST", "/api/memories", { kind, text });
 export const updateMemory = (id: number, kind: string, text: string) => send<unknown>("PATCH", `/api/memories/${id}`, { kind, text });
 export const deleteMemory = (id: number) => request<void>(`/api/memories/${id}`, { method: "DELETE" });
+
+// Life: calendar, habits, goals
+export const getToday = (date?: string) => request<DayOverviewResponse>(`/api/today?${qs({ date })}`);
+export const getLifeSettings = () => request<{ timezone: string; week_start: "monday" | "sunday"; today: string }>("/api/settings");
+export const updateLifeSettings = (body: { timezone?: string; week_start?: "monday" | "sunday" }) => send<unknown>("PATCH", "/api/settings", body);
+export const listEvents = (from: string, to: string, q?: string) => request<{ timezone: string; occurrences: Occurrence[] }>(`/api/events?${qs({ from, to, q })}`);
+export const getEvent = (id: string) => request<CalendarEvent>(`/api/events/${encodeURIComponent(id)}`);
+export const createEvent = (body: EventInput) => send<CalendarEvent>("POST", "/api/events", body);
+const scopeQs = (scope?: EditScope, occurrence?: string) => qs({ scope, occurrence });
+export const updateEvent = (id: string, body: Partial<EventInput>, scope?: EditScope, occurrence?: string) =>
+	send<unknown>("PATCH", `/api/events/${encodeURIComponent(id)}?${scopeQs(scope, occurrence)}`, body);
+export const deleteEvent = (id: string, scope?: EditScope, occurrence?: string) => send<unknown>("DELETE", `/api/events/${encodeURIComponent(id)}?${scopeQs(scope, occurrence)}`);
+export const listHabits = (includeArchived = false) => request<{ today: string; habits: HabitWithStats[] }>(`/api/habits?${qs({ include_archived: includeArchived ? "1" : null })}`);
+export const createHabit = (body: Partial<HabitInput>) => send<{ id: string }>("POST", "/api/habits", body);
+export const updateHabit = (id: string, body: Partial<HabitInput> & { archived?: boolean }) => send<unknown>("PATCH", `/api/habits/${id}`, body);
+export const deleteHabit = (id: string) => send<{ result: "deleted" | "archived" }>("DELETE", `/api/habits/${id}`);
+export const getHabitLogs = (id: string, from?: string, to?: string) => request<HabitLog[]>(`/api/habits/${id}/logs?${qs({ from, to })}`);
+export const setHabitLog = (id: string, date: string, body: { status: HabitLog["status"]; count?: number; note?: string | null }) => send<HabitLog>("PUT", `/api/habits/${id}/logs/${date}`, body);
+export const clearHabitLog = (id: string, date: string) => send<unknown>("DELETE", `/api/habits/${id}/logs/${date}`);
+export const listGoals = (status = "all") => request<{ today: string; goals: GoalWithProgress[] }>(`/api/goals?${qs({ status })}`);
+export const createGoal = (body: Partial<GoalInput>) => send<{ id: string }>("POST", "/api/goals", body);
+export const updateGoal = (id: string, body: Partial<GoalInput>) => send<unknown>("PATCH", `/api/goals/${id}`, body);
+export const deleteGoal = (id: string) => send<unknown>("DELETE", `/api/goals/${id}`);
+export const listCheckins = (id: string) => request<GoalCheckin[]>(`/api/goals/${id}/checkins`);
+export const addCheckin = (id: string, body: { date?: string; value?: number | null; note?: string | null }) => send<{ id: number }>("POST", `/api/goals/${id}/checkins`, body);
+export const deleteCheckin = (id: string, checkinId: number) => send<unknown>("DELETE", `/api/goals/${id}/checkins/${checkinId}`);
+export const listCalendars = () => request<CalendarSourceInfo[]>("/api/calendars");
+export const addCalendar = (body: { name: string; url: string; color?: string | null }) => send<{ id: string; events: number }>("POST", "/api/calendars", body);
+export const updateCalendar = (id: string, body: { name?: string; color?: string | null; enabled?: boolean }) => send<unknown>("PATCH", `/api/calendars/${id}`, body);
+export const syncCalendar = (id: string) => send<{ events: number }>("POST", `/api/calendars/${id}/sync`);
+export const deleteCalendar = (id: string) => send<unknown>("DELETE", `/api/calendars/${id}`);
+export const undoAiAction = (id: string) => send<{ ok: true }>("POST", `/api/ai-actions/${id}/undo`);

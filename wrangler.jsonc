@@ -48,6 +48,8 @@
 		"bindings": [{ "name": "ChatAgent", "class_name": "ChatAgent" }]
 	},
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatAgent"] }],
+	// Re-import calendars added from Google (iCal feeds) every 30 minutes.
+	"triggers": { "crons": ["*/30 * * * *"] },
 	// Durable, retryable processing of uploaded statements.
 	"workflows": [
 		{

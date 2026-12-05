@@ -7,6 +7,7 @@ import { CATEGORIES, type Category } from "../../shared/categories";
 import { addMonths, budgetReport, kpis, monthOf, months as monthsOf, spendingByCategory, subscriptions, topMerchants, type Tx } from "./analytics";
 import { type Data, load } from "./data";
 import { getDigest } from "./digest";
+import { LIFE_TOOLS } from "./life/tools";
 
 const MONTH = /^\d{4}-\d{2}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -59,7 +60,9 @@ export interface FinanceTool<S extends z.ZodObject = z.ZodObject> {
 	inputSchema: S;
 	/** false for tools whose result can change without a data_version bump. */
 	cache?: boolean;
-	execute(data: Data, input: z.infer<S>, db: D1Database): unknown;
+	/** true: the finance data isn't loaded up front; the tool calls getData() if it needs it. */
+	lazyData?: boolean;
+	execute(data: Data, input: z.infer<S>, db: D1Database, getData: () => Promise<Data>): unknown;
 }
 
 const tool = <S extends z.ZodObject>(t: FinanceTool<S>) => t;
@@ -283,13 +286,16 @@ export const TOOLS = [
 	}),
 ] as const;
 
-export type ToolName = (typeof TOOLS)[number]["name"];
+export const ALL_TOOLS: readonly FinanceTool[] = [...(TOOLS as readonly FinanceTool[]), ...(LIFE_TOOLS as readonly FinanceTool[])];
+
+export type ToolName = (typeof TOOLS)[number]["name"] | (typeof LIFE_TOOLS)[number]["name"];
 
 /** Run a tool by name with already-validated input. */
 export async function runTool(db: D1Database, name: string, input: unknown): Promise<unknown> {
-	const t = TOOLS.find((x) => x.name === name) as FinanceTool | undefined;
+	const t = ALL_TOOLS.find((x) => x.name === name);
 	if (!t) throw new Error(`Unknown tool: ${name}`);
 	const parsed = t.inputSchema.parse(input ?? {});
-	const data = await load(db);
-	return t.execute(data, parsed, db);
+	let data: Promise<Data> | null = null;
+	const getData = () => (data ??= load(db));
+	return t.execute(t.lazyData ? (undefined as never) : await getData(), parsed as never, db, getData);
 }

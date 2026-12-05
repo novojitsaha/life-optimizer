@@ -144,3 +144,25 @@ function perWeek(h: HabitDef, byDate: Map<string, Log>, today: string, stats: Ha
 }
 
 const maxDate = (a: string, b: string) => (a > b ? a : b);
+
+/** Share of due days done between from and today (0..1), null when nothing was due. per_week: done days vs per_week × weeks. */
+export function rateSince(h: HabitDef, logs: Log[], from: string, today: string): number | null {
+	const byDate = new Map(logs.map((l) => [l.date, l]));
+	const start = maxDate(from, h.start_date);
+	if (start > today) return null;
+	if (h.schedule === "per_week") {
+		let done = 0;
+		for (const date of eachDay(start, today)) if (isDone(h, byDate.get(date))) done++;
+		return Math.min(1, ratio(done, ((h.per_week ?? 1) * (daysBetween(start, today) + 1)) / 7) ?? 0);
+	}
+	let done = 0;
+	let due = 0;
+	for (const date of eachDay(start, today)) {
+		if (!isDue(h, date)) continue;
+		const s = dayState(h, byDate.get(date), date, today);
+		if (s === "skipped" || s === "open") continue;
+		due++;
+		if (s === "done") done++;
+	}
+	return ratio(done, due);
+}

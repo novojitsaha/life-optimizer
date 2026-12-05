@@ -66,7 +66,18 @@ The **Chat** page answers questions about your money ("How much did I spend at A
 - **One `ChatAgent` Durable Object per conversation** (`src/worker/chat/agent.ts`, an `AIChatAgent`). Messages are stored in its SQLite and stream to the browser over a WebSocket at `/agents/chat-agent/<conversation id>` (behind Access like the rest of the app). The `conversations` table in D1 lists them; chats can be renamed and deleted.
 - **HTTP fallback.** Some networks (corporate web filters such as Zscaler) block WebSockets: the socket never connects or is cut, and the question never reaches the Worker. If the socket doesn't open within 5 seconds or drops before an answer arrives, the page switches to `POST /agents/chat-agent/<id>/http-chat`, answered as a server-sent event stream (AI SDK `DefaultChatTransport`), resends the unsent question, and uses HTTP straight away for the next 24 hours. Both paths read and write the same saved conversation (`src/react-app/lib/chat-connection.tsx`, `ChatAgent.onRequest`). Errors are shown with a Retry button.
 - **The model answers by calling the read-only finance tools** listed under "MCP server" below. Under each answer, "Used …" expands to show the tool calls and their results. The model can't change data.
-- **Model:** DeepSeek V4.1 Flash with low reasoning (`CHAT_MODEL` in `src/worker/chat/core.ts`). `npm run eval:chat` checks tool calling on 16 questions against the synthetic data (real Workers AI, about $0.01 per run); pass `EVAL_MODELS="@cf/a,@cf/b"` to compare models.
+- **Model:** DeepSeek V4.1 Flash with low reasoning (`CHAT_MODEL` in `src/worker/chat/core.ts`). `npm run eval:chat` checks tool calling on 22 questions (16 finance, 6 calendar, habit and goal) against the synthetic data (real Workers AI, about $0.01 per run); pass `EVAL_MODELS="@cf/a,@cf/b"` to compare models.
+
+## Calendar, habits and goals
+
+Stored in the same D1 database (`migrations/0006_life_calendar_habits_goals.sql`); the rules are pure functions in `src/worker/lib/life/` with unit tests. Local dates use the time zone in `settings` (default `Europe/Amsterdam`).
+
+- **Habits.** A habit is *build* (do it: gym, read) or *avoid* (stay away from a vice: no sugar). Each is due daily, on chosen weekdays, or N times a week, optionally with a daily count (8 glasses). You tick each day: done (avoid: stayed clean), missed (avoid: slipped) or skipped (excused). Streaks count due days in a row (weeks for N-times-a-week habits); today not ticked yet doesn't break a streak, a missed or unticked past day does, and skipped days are passed over. Streaks and rates are computed when read, never stored.
+- **Goals** have a target and an optional deadline. Progress comes from manual check-ins (latest value, like weight, or the sum, like km run), from linked habits (completion rate), or from the transactions (for example "Restaurants under €150 a month", computed with the dashboard's own functions). Pace compares progress with a straight line from start to deadline: within 10% is on track.
+- **Calendar.** Own events, one-off or repeating (RRULE, computed with [`rrule`](https://github.com/jkbrzt/rrule) in the event's wall-clock time, so 09:00 stays 09:00 across daylight saving). One occurrence can be moved or cancelled; "this and following" splits the series.
+- **Google Calendar import.** Add the calendar's "Secret address in iCal format" (Google Calendar → Settings → your calendar → Integrate calendar). It's fetched when added, every 30 minutes by a Cron Trigger, and on "Sync now". Each sync replaces that calendar's events (ids come from the iCal UID, so they stay stable); repeats, EXDATE and moved occurrences are kept. Imported events are read-only here. The secret address is stored in D1 and never sent back to the browser.
+- **Chat.** Every question starts with today's date, the active goals, today's habits and today's events. The chat can also **change things**: `create_event`, `update_event` and `delete_event` (own events only) and `log_habit`. Each change is stored in `ai_actions` with what was there before and shows in the chat as a card with an **Undo** button (`POST /api/ai-actions/:id/undo`). These write tools are chat-only; `/mcp` stays read-only.
+- **API:** `GET /api/today?date=`, `/api/events` (`GET ?from=&to=&q=`, `POST`, `PATCH`/`DELETE /:id?scope=this|following|all&occurrence=`), `/api/habits` (+ `PUT`/`DELETE /:id/logs/:date`), `/api/goals` (+ `/:id/checkins`), `/api/calendars` (+ `/:id/sync`), `/api/settings`.
 
 ## Memory, monthly summaries and the cache
 
@@ -80,7 +91,7 @@ Every Workers AI call (statement reading, categorization, chat, highlights, mont
 
 ## MCP server
 
-`/mcp` is a stateless [MCP](https://modelcontextprotocol.io) server (Streamable HTTP, built with Cloudflare's Agents SDK `createMcpHandler`). It exposes the same read-only tools the in-app chat uses (`src/worker/lib/tools.ts`):
+`/mcp` is a stateless [MCP](https://modelcontextprotocol.io) server (Streamable HTTP, built with Cloudflare's Agents SDK `createMcpHandler`). It exposes the same read-only tools the in-app chat uses (`src/worker/lib/tools.ts` and `src/worker/lib/life/tools.ts`):
 
 | Tool | What it returns |
 |---|---|
@@ -93,6 +104,11 @@ Every Workers AI call (statement reading, categorization, chat, highlights, mont
 | `budget_status` | Budgets vs spending for a month |
 | `unusual_charges` | Flagged charges and why |
 | `get_digest` | A month's AI summary and the facts it was written from |
+| `day_overview` | One day: events, every habit's state and streak, goals behind pace or due within 14 days |
+| `get_agenda` | Events between two dates (repeats expanded), grouped by day, with ids for changes |
+| `habit_status` | Habits with schedule, today's state, current and best streak, 7/30-day rates, days since the last slip |
+| `habit_history` | One habit day by day |
+| `goal_status` | Goals with current value, pace, deadline, linked habits and last check-in |
 
 The tools run fixed queries; the model never writes SQL. Check them locally with `node scripts/mcp-check.mjs` while `npm run dev` runs.
 

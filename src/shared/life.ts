@@ -258,5 +258,44 @@ export const eventInput = z.object({
 	color: z.string().max(20).nullish(),
 });
 export type EventInput = z.infer<typeof eventInput>;
+/** PATCH body: any field, and no defaults (so a missing all_day leaves it as it is). */
+export const eventPatchInput = eventInput.extend({ all_day: z.boolean().optional() }).partial();
 
 export type EditScope = "this" | "following" | "all";
+
+// ---------------------------------------------------------------------------
+// API responses
+
+export type HabitWithStats = Habit & { stats: HabitStats; goal_title: string | null };
+
+export type GoalWithProgress = Goal & {
+	progress: GoalProgress;
+	needs_attention: boolean;
+	habits: { id: string; name: string; kind: string; rate_30: number | null; current_streak: number; streak_unit: string }[];
+	last_checkin: Pick<GoalCheckin, "date" | "value" | "note"> | null;
+	/** Finance goals per month: each month's value since start. */
+	months?: { month: string; value: number }[];
+};
+
+export interface DayOverviewResponse {
+	date: string;
+	weekday: string;
+	timezone: string;
+	is_today: boolean;
+	events: Occurrence[];
+	habits: HabitWithStats[];
+	goals: GoalWithProgress[];
+}
+
+export interface CalendarSourceInfo {
+	id: string;
+	name: string;
+	kind: "ics";
+	/** The start of the address only; the full secret address isn't sent back. */
+	url_hint: string;
+	color: string | null;
+	enabled: number;
+	last_synced_at: string | null;
+	last_error: string | null;
+	event_count: number;
+}
