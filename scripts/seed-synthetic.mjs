@@ -258,16 +258,23 @@ sql.push(
 	sql.push(`INSERT INTO event_exceptions (event_id, occurrence_date, cancelled) VALUES ('seed-ev-standup', ${q(d(monday + 3))}, 1);`);
 }
 
-// Meals: profile, weigh-ins, targets, a few ingredients (seed values, not NEVO) and two recipes.
+// Meals: profile, weigh-ins, targets, ingredients (seed values, not NEVO),
+// recipes, last week's closed plan with meal logs, this week's confirmed plan
+// with cook sessions, batches in the fridge and freezer, an Albert Heijn
+// grocery list (half ticked) with products, the pantry, and a receipt.
 {
 	const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date());
 	const d = (offset) => new Date(Date.parse(`${todayStr}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+	const dowToday = (new Date(`${todayStr}T00:00:00Z`).getUTCDay() + 6) % 7; // 0 = Monday
+	const mon = -dowToday; // offset of this week's Monday
+	const json = (v) => q(JSON.stringify(v));
 	sql.push(
 		"DELETE FROM receipts;",
 		"DELETE FROM grocery_items;",
 		"DELETE FROM grocery_lists;",
 		"DELETE FROM pantry_items;",
 		"DELETE FROM meal_logs;",
+		"DELETE FROM cook_sessions;",
 		"DELETE FROM meal_slots;",
 		"DELETE FROM batches;",
 		"DELETE FROM meal_plans;",
@@ -278,28 +285,246 @@ sql.push(
 		"DELETE FROM nutrition_targets;",
 		"DELETE FROM body_metrics;",
 		"DELETE FROM meal_profile;",
-		`INSERT INTO meal_profile (id, height_cm, birth_year, sex, activity, diet, allergies, dislikes, rules, grocery_budget_week) VALUES (1, 180, 1996, 'male', 'moderate', '[]', '[]', '["mushrooms"]', '{"office_lunch_days":[1,3]}', 70);`,
-		`INSERT INTO body_metrics (date, weight_kg, source) VALUES (${q(d(-14))}, 83.4, 'user'), (${q(d(-7))}, 82.9, 'user'), (${q(d(0))}, 82.5, 'user');`,
-		`INSERT INTO nutrition_targets (valid_from, day_type, kcal, protein_g, carbs_g, fat_g, fiber_g, reasoning, source) VALUES (${q(d(-14))}, 'default', 2300, 165, 250, 65, 32, 'Maintenance about 2800 kcal; lose 0.5 kg/week; protein 2 g/kg.', 'ai');`,
+		"DELETE FROM settings WHERE key = 'ah_refresh';",
+		`INSERT INTO meal_profile (id, height_cm, birth_year, sex, activity, diet, allergies, dislikes, rules, grocery_budget_week) VALUES (1, 180, 1996, 'male', 'moderate', '[]', '[]', '["mushrooms"]', '{"office_lunch_days":[1,3],"cook_sessions_per_week":2,"grocery_store":"ah"}', 70);`,
+		`INSERT INTO body_metrics (date, weight_kg, source) VALUES ${[-42, -35, -28, -21, -14, -7, 0].map((o, i) => `(${q(d(o))}, ${(84.6 - i * 0.35).toFixed(1)}, 'user')`).join(", ")};`,
+		`INSERT INTO nutrition_targets (valid_from, day_type, kcal, protein_g, carbs_g, fat_g, fiber_g, reasoning, source) VALUES (${q(d(-42))}, 'default', 2300, 165, 250, 65, 32, 'Maintenance about 2800 kcal; lose 0.5 kg/week; protein 2 g/kg.', 'ai'), (${q(d(-42))}, 'training', 2550, 170, 300, 70, 32, 'Extra carbs on gym days.', 'ai');`,
 	);
-	const ing = [
-		["seed-ing-chicken", "Chicken breast raw", "Kipfilet rauw", 0, 110, 23.1, 0, 1.6, 0, "g", null],
-		["seed-ing-rice", "Rice white raw", "Rijst wit rauw", 0, 352, 7.4, 77.8, 0.6, 1.4, "g", null],
-		["seed-ing-broccoli", "Broccoli raw", "Broccoli rauw", 0, 34, 2.8, 4, 0.4, 2.6, "g", null],
-		["seed-ing-onion", "Onion raw", "Ui rauw", 0, 32, 1.1, 6, 0.2, 1.8, "piece", 110],
-		["seed-ing-oats", "Oat flakes", "Havervlokken", 0, 371, 13, 59, 7, 9.5, "g", null],
-		["seed-ing-yoghurt", "Greek yoghurt 0%", "Griekse yoghurt 0%", 0, 57, 10, 3.6, 0.2, 0, "g", null],
-		["seed-ing-egg", "Egg chicken raw", "Ei kippen- rauw", 0, 143, 12.6, 0.3, 9.9, 0, "piece", 60],
-		["seed-ing-sausage", "Smoked sausage", "Rookworst", 1, 280, 13, 2, 24, 0, "g", null],
+
+	// id, name, name_nl, food_group, processed, kcal, protein, carbs, fat, fiber, unit, grams_per_unit
+	const ING = [
+		["chicken", "Chicken breast raw", "Kipfilet rauw", "Meat", 0, 110, 23.1, 0, 1.6, 0, "g", null],
+		["rice", "Rice white raw", "Rijst wit rauw", "Grains", 0, 352, 7.4, 77.8, 0.6, 1.4, "g", null],
+		["broccoli", "Broccoli raw", "Broccoli rauw", "Vegetables", 0, 34, 2.8, 4, 0.4, 2.6, "g", null],
+		["onion", "Onion raw", "Ui rauw", "Vegetables", 0, 32, 1.1, 6, 0.2, 1.8, "piece", 110],
+		["oats", "Oat flakes", "Havervlokken", "Grains", 0, 371, 13, 59, 7, 9.5, "g", null],
+		["yoghurt", "Greek yoghurt 0%", "Griekse yoghurt 0%", "Dairy", 0, 57, 10, 3.6, 0.2, 0, "g", null],
+		["egg", "Egg chicken raw", "Ei kippen- rauw", "Eggs", 0, 143, 12.6, 0.3, 9.9, 0, "piece", 60],
+		["sausage", "Smoked sausage", "Rookworst", "Meat", 1, 280, 13, 2, 24, 0, "g", null],
+		["beef", "Minced beef lean raw", "Rundergehakt mager rauw", "Meat", 0, 170, 20.5, 0, 9.7, 0, "g", null],
+		["beans", "Kidney beans canned drained", "Kidneybonen in blik uitgelekt", "Legumes", 0, 104, 7.4, 13.6, 0.5, 6.3, "g", null],
+		["tomatoes", "Tomatoes chopped canned", "Tomatenblokjes in blik", "Vegetables", 0, 22, 1.2, 3.5, 0.2, 1.1, "g", null],
+		["pepper", "Bell pepper red raw", "Paprika rood rauw", "Vegetables", 0, 31, 1, 5.3, 0.3, 1.9, "piece", 160],
+		["salmon", "Salmon raw", "Zalm rauw", "Fish", 0, 196, 20.4, 0, 12.9, 0, "g", null],
+		["potato", "Sweet potato raw", "Zoete aardappel rauw", "Potatoes", 0, 86, 1.6, 17.8, 0.1, 3, "g", null],
+		["lentils", "Red lentils dry", "Linzen rood droog", "Legumes", 0, 335, 24, 50, 1.5, 11, "g", null],
+		["carrot", "Carrot raw", "Wortel rauw", "Vegetables", 0, 37, 0.7, 6.8, 0.2, 2.9, "g", null],
+		["spinach", "Spinach frozen", "Spinazie diepvries", "Vegetables", 0, 24, 2.6, 0.8, 0.4, 2.3, "g", null],
+		["bread", "Wholemeal bread", "Volkorenbrood", "Bread", 0, 235, 10, 39, 3, 7, "piece", 35],
+		["cottage", "Cottage cheese", "Huttenkase", "Dairy", 0, 98, 11.5, 3, 4.3, 0, "g", null],
+		["banana", "Banana", "Banaan", "Fruit", 0, 91, 1.2, 20, 0.3, 1.9, "piece", 120],
+		["oil", "Olive oil", "Olijfolie", "Oils", 0, 884, 0, 0, 100, 0, "ml", null],
 	];
-	for (const i of ing) {
-		sql.push(`INSERT INTO ingredients (id, name, name_nl, source, processed, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, unit, grams_per_unit) VALUES (${[i[0], i[1], i[2], "user", ...i.slice(3)].map(q).join(", ")});`);
+	const ingById = Object.fromEntries(ING.map((i) => [i[0], i]));
+	for (const i of ING) {
+		sql.push(
+			`INSERT INTO ingredients (id, name, name_nl, source, food_group, processed, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, unit, grams_per_unit) VALUES (${[`seed-ing-${i[0]}`, i[1], i[2], "user", ...i.slice(3)].map(q).join(", ")});`,
+		);
 	}
+
+	const RECIPES = [
+		{ id: "chicken-rice", title: "Chicken, rice and broccoli bowls", servings: 4, prep: 15, cook: 25, types: ["lunch", "dinner"], tags: ["high-protein", "meal-prep"], freezer: 1, lunchbox: 1, fridge: 4, rating: 4, steps: ["Cook the rice.", "Fry the chicken with the onion.", "Steam the broccoli and divide over 4 boxes."], ing: { chicken: 700, rice: 300, broccoli: 500, onion: 220, oil: 15 } },
+		{ id: "chili", title: "Chili con carne", servings: 6, prep: 15, cook: 40, types: ["dinner"], tags: ["batch", "freezer"], freezer: 1, lunchbox: 1, fridge: 4, rating: 5, steps: ["Brown the mince with onion and pepper.", "Add tomatoes and beans, simmer 30 minutes.", "Serve with rice; freeze the rest in portions."], ing: { beef: 750, onion: 220, pepper: 320, tomatoes: 800, beans: 500, rice: 360, oil: 15 } },
+		{ id: "lentil-soup", title: "Red lentil and carrot soup", servings: 6, prep: 10, cook: 30, types: ["lunch", "dinner"], tags: ["vegetarian", "freezer"], freezer: 1, lunchbox: 1, fridge: 4, rating: 4, steps: ["Soften onion and carrot.", "Add lentils and 1.5 l stock, simmer 25 minutes.", "Blend and portion."], ing: { lentils: 400, carrot: 500, onion: 220, tomatoes: 400, oil: 15 } },
+		{ id: "salmon", title: "Salmon with sweet potato and spinach", servings: 1, prep: 5, cook: 15, types: ["dinner"], tags: ["quick", "fish"], freezer: 0, lunchbox: 0, fridge: 1, rating: 5, steps: ["Roast thin sweet potato wedges 15 minutes.", "Bake the salmon alongside for 12.", "Wilt the spinach."], ing: { salmon: 150, potato: 250, spinach: 150, oil: 5 } },
+		{ id: "oats", title: "Overnight oats with Greek yoghurt", servings: 1, prep: 5, cook: 0, types: ["breakfast"], tags: ["quick"], freezer: 0, lunchbox: 1, fridge: 2, rating: 4, steps: ["Mix oats, yoghurt and banana; leave in the fridge overnight."], ing: { oats: 60, yoghurt: 250, banana: 120 } },
+		{ id: "eggs-toast", title: "Scrambled eggs on toast", servings: 1, prep: 5, cook: 5, types: ["breakfast"], tags: ["quick"], freezer: 0, lunchbox: 0, fridge: 1, rating: 3, steps: ["Scramble 3 eggs.", "Serve on 2 slices of toast."], ing: { egg: 180, bread: 70 } },
+		{ id: "cottage-snack", title: "Cottage cheese with banana", servings: 1, prep: 2, cook: 0, types: ["snack"], tags: ["quick", "high-protein"], freezer: 0, lunchbox: 1, fridge: 1, rating: 3, steps: ["Slice the banana over the cottage cheese."], ing: { cottage: 200, banana: 120 } },
+	];
+	const perPortion = (r) => {
+		const t = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
+		for (const [k, g] of Object.entries(r.ing)) {
+			const i = ingById[k];
+			t.kcal += (i[5] * g) / 100;
+			t.protein_g += (i[6] * g) / 100;
+			t.carbs_g += (i[7] * g) / 100;
+			t.fat_g += (i[8] * g) / 100;
+			t.fiber_g += (i[9] * g) / 100;
+		}
+		return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round((v / r.servings) * 10) / 10]));
+	};
+	const recipe = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+	for (const r of RECIPES) {
+		sql.push(
+			`INSERT INTO recipes (id, title, servings, prep_minutes, cook_minutes, steps, tags, meal_types, freezer_friendly, lunchbox_friendly, fridge_days, source, rating) VALUES (${[
+				`seed-recipe-${r.id}`, r.title, r.servings, r.prep, r.cook, JSON.stringify(r.steps.map((text) => ({ text }))), JSON.stringify(r.tags), JSON.stringify(r.types), r.freezer, r.lunchbox, r.fridge, "ai", r.rating,
+			].map(q).join(", ")});`,
+			`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, grams, sort_order) VALUES ${Object.entries(r.ing).map(([k, g], i) => `('seed-recipe-${r.id}', 'seed-ing-${k}', ${g}, ${i})`).join(", ")};`,
+		);
+	}
+
+	// Batches: last Sunday's cook session (chicken bowls, chili) and soup in the freezer.
+	const batch = (id, r, cookedOff, portions, left, storage, plan) => {
+		const m = perPortion(recipe[r]);
+		const useBy = storage === "freezer" ? d(cookedOff + 90) : d(cookedOff + recipe[r].fridge);
+		sql.push(
+			`INSERT INTO batches (id, recipe_id, plan_id, title, cooked_on, portions, portions_left, kcal, protein_g, carbs_g, fat_g, fiber_g, storage, use_by) VALUES (${[
+				`seed-batch-${id}`, `seed-recipe-${r}`, plan, recipe[r].title, d(cookedOff), portions, left, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.fiber_g, storage, useBy,
+			].map(q).join(", ")});`,
+		);
+	};
+
+	// Last week (closed) and this week (confirmed).
+	const plans = [
+		{ id: "seed-plan-last", week: mon - 7, status: "closed" },
+		{ id: "seed-plan-this", week: mon, status: "confirmed" },
+	];
+	for (const p of plans) {
+		sql.push(
+			`INSERT INTO meal_plans (id, week_start, status, budget, created_by, confirmed_at, closed_at) VALUES (${[p.id, d(p.week), p.status, 70, "ai", `${d(p.week - 1)}T18:00:00.000Z`, p.status === "closed" ? `${d(p.week + 7)}T08:00:00.000Z` : null].map(q).join(", ")});`,
+		);
+	}
+	batch("soup", "lentil-soup", mon - 12, 6, 3, "freezer", "seed-plan-last");
+	batch("bowls", "chicken-rice", mon - 1, 4, Math.max(0, 4 - Math.min(dowToday, 4)), "fridge", "seed-plan-this");
+	batch("chili", "chili", mon - 1, 6, 6 - Math.min(dowToday + 1, 3), "fridge", "seed-plan-this");
+
+	// A week: breakfast oats (eggs at the weekend), lunch bowls Mon–Thu, chili for dinner Mon–Wed,
+	// salmon Thu, out Fri, soup Sat, salmon Sun; a snack on gym days.
+	const slotsFor = (plan, week, batches) => {
+		const rows = [];
+		for (let i = 0; i < 7; i++) {
+			const date = d(week + i);
+			rows.push({ date, slot: "breakfast", kind: "recipe", recipe: i < 5 ? "oats" : "eggs-toast" });
+			if (i < 4) rows.push({ date, slot: "lunch", kind: batches ? "batch" : "recipe", recipe: "chicken-rice", batch: batches ? "seed-batch-bowls" : null, location: i === 1 || i === 3 ? "office" : "home" });
+			else rows.push({ date, slot: "lunch", kind: "batch", recipe: "lentil-soup", batch: "seed-batch-soup" });
+			if (i < 3) rows.push({ date, slot: "dinner", kind: batches ? "batch" : "recipe", recipe: "chili", batch: batches ? "seed-batch-chili" : null });
+			else if (i === 4) rows.push({ date, slot: "dinner", kind: "out", note: "Dinner with friends", kcal: 900, location: "out" });
+			else if (i === 5) rows.push({ date, slot: "dinner", kind: "batch", recipe: "lentil-soup", batch: "seed-batch-soup" });
+			else rows.push({ date, slot: "dinner", kind: "recipe", recipe: "salmon" });
+			if (i === 0 || i === 2 || i === 4) rows.push({ date, slot: "snack", kind: "recipe", recipe: "cottage-snack" });
+		}
+		return rows.map((r, k) => ({ ...r, id: `${plan}-slot-${k}`, plan }));
+	};
+	const allSlots = [...slotsFor("seed-plan-last", mon - 7, false), ...slotsFor("seed-plan-this", mon, true)];
+	for (const s of allSlots) {
+		sql.push(
+			`INSERT INTO meal_slots (id, plan_id, date, slot, kind, recipe_id, batch_id, portions, location, kcal_est, note, sort_order) VALUES (${[
+				s.id, s.plan, s.date, s.slot, s.kind, s.kind === "out" ? null : `seed-recipe-${s.recipe}`, s.batch ?? null, 1, s.location ?? "home", s.kcal ?? null, s.note ?? null, 0,
+			].map(q).join(", ")});`,
+		);
+	}
+
+	// Meal logs: everything planned before today (a skipped snack and an off-plan lunch for realism), plus today's breakfast.
+	let logN = 0;
+	for (const s of allSlots) {
+		if (s.date > d(0) || (s.date === d(0) && s.slot !== "breakfast")) continue;
+		logN++;
+		if (s.slot === "snack" && logN % 4 === 0) {
+			sql.push(`INSERT INTO meal_logs (id, date, slot, status, slot_id) VALUES (${[`seed-log-${logN}`, s.date, s.slot, "skipped", s.id].map(q).join(", ")});`);
+			continue;
+		}
+		if (s.slot === "lunch" && logN % 9 === 0) {
+			sql.push(`INSERT INTO meal_logs (id, date, slot, status, slot_id, description, kcal, protein_g, accuracy, source) VALUES (${[`seed-log-${logN}`, s.date, s.slot, "eaten", s.id, "Broodje kroket at the office canteen", 520, 18, "estimate", "ai"].map(q).join(", ")});`);
+			continue;
+		}
+		const m = s.kind === "out" ? { kcal: s.kcal, protein_g: 45, carbs_g: 80, fat_g: 40, fiber_g: 6 } : perPortion(recipe[s.recipe]);
+		sql.push(
+			`INSERT INTO meal_logs (id, date, slot, status, slot_id, batch_id, recipe_id, description, kcal, protein_g, carbs_g, fat_g, fiber_g, accuracy) VALUES (${[
+				`seed-log-${logN}`, s.date, s.slot, "eaten", s.id, s.batch ?? null, s.kind === "out" ? null : `seed-recipe-${s.recipe}`, s.kind === "out" ? s.note : null, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.fiber_g, s.kind === "out" ? "estimate" : "computed",
+			].map(q).join(", ")});`,
+		);
+	}
+
+	// Cook sessions: last Sunday (done) and this Saturday (planned: soup for the freezer).
 	sql.push(
-		`INSERT INTO recipes (id, title, servings, prep_minutes, cook_minutes, steps, tags, meal_types, freezer_friendly, lunchbox_friendly, fridge_days, source, rating) VALUES ('seed-recipe-chicken-rice', 'Chicken, rice and broccoli bowls', 4, 15, 25, '[{"text":"Cook the rice."},{"text":"Fry the chicken with the onion."},{"text":"Steam the broccoli and divide over 4 boxes."}]', '["high-protein","meal-prep"]', '["lunch","dinner"]', 1, 1, 4, 'ai', 4);`,
-		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, grams, sort_order) VALUES ('seed-recipe-chicken-rice', 'seed-ing-chicken', 700, 0), ('seed-recipe-chicken-rice', 'seed-ing-rice', 300, 1), ('seed-recipe-chicken-rice', 'seed-ing-broccoli', 500, 2), ('seed-recipe-chicken-rice', 'seed-ing-onion', 220, 3);`,
-		`INSERT INTO recipes (id, title, servings, prep_minutes, cook_minutes, steps, tags, meal_types, source) VALUES ('seed-recipe-oats', 'Overnight oats with Greek yoghurt', 1, 5, 0, '[{"text":"Mix oats and yoghurt, leave in the fridge overnight."}]', '["quick"]', '["breakfast"]', 'ai');`,
-		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, grams, sort_order) VALUES ('seed-recipe-oats', 'seed-ing-oats', 60, 0), ('seed-recipe-oats', 'seed-ing-yoghurt', 250, 1);`,
+		`INSERT INTO cook_sessions (id, plan_id, date, start_time, minutes, items, status) VALUES (${[
+			"seed-cook-sun", "seed-plan-this", d(mon - 1), "16:00", 90, JSON.stringify([
+				{ recipe_id: "seed-recipe-chicken-rice", title: recipe["chicken-rice"].title, portions: 4, freeze: 0, minutes: 40, start_offset: 0 },
+				{ recipe_id: "seed-recipe-chili", title: recipe.chili.title, portions: 6, freeze: 3, minutes: 55, start_offset: 20 },
+			]), "done",
+		].map(q).join(", ")});`,
+		`INSERT INTO cook_sessions (id, plan_id, date, start_time, minutes, items, status) VALUES (${[
+			"seed-cook-sat", "seed-plan-this", d(mon + 5), "15:00", 45, JSON.stringify([{ recipe_id: "seed-recipe-lentil-soup", title: recipe["lentil-soup"].title, portions: 6, freeze: 4, minutes: 40, start_offset: 0 }]), d(mon + 5) < d(0) ? "done" : "planned",
+		].map(q).join(", ")});`,
+	);
+
+	// Albert Heijn products (seen this week) for the list.
+	const seen = `${d(-1)}T10:00:00.000Z`;
+	const PRODUCTS = [
+		["chicken", "1525", "AH Kipfilet", "500 g", 500, null, 6.49, "€ 12.98/kg", "25% korting", "Vlees, kip, vis"],
+		["rice", "2011", "AH Basmati rijst", "1 kg", 1000, null, 2.79, "€ 2.79/kg", null, "Pasta, rijst, wereldkeuken"],
+		["broccoli", "3301", "AH Broccoli", "500 g", 500, null, 1.69, "€ 3.38/kg", null, "Groente, aardappelen"],
+		["onion", "3320", "AH Uien", "1 kg", 1000, null, 1.19, "€ 1.19/kg", null, "Groente, aardappelen"],
+		["oats", "4410", "AH Havermout", "500 g", 500, null, 1.39, "€ 2.78/kg", null, "Ontbijtgranen, beleg"],
+		["yoghurt", "5120", "AH Griekse yoghurt 0%", "1 kg", 1000, null, 3.49, "€ 3.49/kg", "2e halve prijs", "Zuivel, eieren"],
+		["egg", "5201", "AH Scharreleieren", "10 stuks", null, 10, 3.29, "€ 0.33/st", null, "Zuivel, eieren"],
+		["beef", "1610", "AH Rundergehakt mager", "500 g", 500, null, 5.99, "€ 11.98/kg", null, "Vlees, kip, vis"],
+		["beans", "6022", "AH Kidneybonen", "400 g", 400, null, 0.89, "€ 2.23/kg", null, "Soepen, conserven"],
+		["tomatoes", "6030", "AH Tomatenblokjes", "400 g", 400, null, 0.79, "€ 1.98/kg", null, "Soepen, conserven"],
+		["pepper", "3350", "AH Paprika rood", "per stuk", null, 1, 0.89, "€ 0.89/st", null, "Groente, aardappelen"],
+		["salmon", "1720", "AH Zalmfilet", "250 g", 250, null, 5.49, "€ 21.96/kg", "Bonus", "Vlees, kip, vis"],
+		["potato", "3380", "AH Zoete aardappel", "1 kg", 1000, null, 2.99, "€ 2.99/kg", null, "Groente, aardappelen"],
+		["spinach", "7010", "AH Spinazie diepvries", "450 g", 450, null, 1.49, "€ 3.31/kg", null, "Diepvries"],
+		["banana", "3400", "AH Bananen", "5 stuks", null, 5, 1.79, "€ 0.36/st", null, "Fruit"],
+		["cottage", "5150", "AH Huttenkase", "200 g", 200, null, 1.29, "€ 6.45/kg", null, "Zuivel, eieren"],
+	];
+	for (const p of PRODUCTS) {
+		sql.push(
+			`INSERT INTO products (id, store, supermarket, external_id, name, brand, category, pack_text, pack_grams, pack_pieces, price, unit_price_text, bonus_text, bonus_start, bonus_end, ingredient_id, url, last_seen_at) VALUES (${[
+				`seed-prod-${p[0]}`, "ah", "ah", p[1], p[2], "AH", p[9], p[3], p[4], p[5], p[6], p[7], p[8], p[8] ? d(mon) : null, p[8] ? d(mon + 6) : null, `seed-ing-${p[0]}`, `https://www.ah.nl/producten/product/wi${p[1]}`, seen,
+			].map(q).join(", ")});`,
+		);
+	}
+	sql.push(`INSERT INTO settings (key, value) VALUES ('ah_refresh', ${json({ at: seen, supermarket: "ah", ingredients: 16, searched: [], errors: [] })}) ON CONFLICT (key) DO UPDATE SET value = excluded.value;`);
+
+	// This week's list (made Sunday; bought Sunday, so ticked except two forgotten items).
+	const LIST = [
+		["chicken", "Kipfilet rauw", 700, 2, 12.98, 1],
+		["rice", "Rijst wit rauw", 660, 1, 2.79, 1],
+		["broccoli", "Broccoli rauw", 500, 1, 1.69, 1],
+		["onion", "Ui rauw", 440, 1, 1.19, 1],
+		["beef", "Rundergehakt mager rauw", 750, 2, 11.98, 1],
+		["beans", "Kidneybonen in blik uitgelekt", 500, 2, 1.78, 1],
+		["tomatoes", "Tomatenblokjes in blik", 800, 2, 1.58, 1],
+		["pepper", "Paprika rood rauw", 320, 2, 1.78, 1],
+		["salmon", "Zalm rauw", 300, 2, 10.98, 0],
+		["potato", "Zoete aardappel rauw", 500, 1, 2.99, 1],
+		["spinach", "Spinazie diepvries", 300, 1, 1.49, 0],
+		["yoghurt", "Griekse yoghurt 0%", 1250, 2, 6.98, 1],
+		["banana", "Banaan", null, 2, 3.58, 1],
+		["egg", "Ei kippen- rauw", null, 1, 3.29, 1],
+		["cottage", "Huttenkase", 600, 3, 3.87, 1],
+	];
+	const total = Math.round(LIST.reduce((t, l) => t + l[4], 0) * 100) / 100;
+	sql.push(`INSERT INTO grocery_lists (id, plan_id, store, supermarket, status, budget, estimated_total) VALUES ('seed-list-this', 'seed-plan-this', 'ah', 'ah', 'open', 70, ${total});`);
+	LIST.forEach((l, i) => {
+		const p = PRODUCTS.find((x) => x[0] === l[0]);
+		sql.push(
+			`INSERT INTO grocery_items (id, list_id, ingredient_id, product_id, name, grams_needed, packs, section, est_price, checked, note, sort_order) VALUES (${[
+				`seed-item-${i}`, "seed-list-this", `seed-ing-${l[0]}`, `seed-prod-${l[0]}`, l[1], l[2], l[3], p[9], l[4], l[5], `AH: ${p[2]} (${p[3]})${p[8] ? ` · Bonus: ${p[8]}` : ""}`, i,
+			].map(q).join(", ")});`,
+		);
+	});
+
+	// Pantry: staples, the rest of Sunday's shop, and something about to go off.
+	const PANTRY = [
+		["rice", "Rijst wit rauw", 640, "g", "pantry", null, "list"],
+		["oats", "Havervlokken", 320, "g", "pantry", null, "user"],
+		["oil", "Olijfolie", 450, "ml", "pantry", null, "user"],
+		["lentils", "Linzen rood droog", 500, "g", "pantry", null, "user"],
+		["tomatoes", "Tomatenblokjes in blik", 400, "g", "pantry", null, "list"],
+		["yoghurt", "Griekse yoghurt 0%", 750, "g", "fridge", d(5), "receipt"],
+		["egg", "Ei kippen- rauw", 7, "piece", "fridge", d(12), "receipt"],
+		["potato", "Zoete aardappel rauw", 500, "g", "pantry", d(10), "receipt"],
+		["cottage", "Huttenkase", 200, "g", "fridge", d(1), "receipt"],
+		["carrot", "Wortel rauw", 300, "g", "fridge", d(2), "user"],
+		["bread", "Volkorenbrood", 8, "piece", "freezer", d(40), "user"],
+	];
+	PANTRY.forEach((p, i) => {
+		sql.push(
+			`INSERT INTO pantry_items (id, ingredient_id, product_id, name, quantity, unit, location, use_by, source) VALUES (${[
+				`seed-pantry-${i}`, `seed-ing-${p[0]}`, PRODUCTS.some((x) => x[0] === p[0]) ? `seed-prod-${p[0]}` : null, p[1], p[2], p[3], p[4], p[5], p[6],
+			].map(q).join(", ")});`,
+		);
+	});
+
+	// Sunday's receipt, linked to the list.
+	const lines = LIST.filter((l) => l[5]).map((l) => {
+		const p = PRODUCTS.find((x) => x[0] === l[0]);
+		return { name: p[2], quantity: l[3], price: l[4], product_id: `seed-prod-${l[0]}`, ingredient_id: `seed-ing-${l[0]}` };
+	});
+	sql.push(
+		`INSERT INTO receipts (id, store, purchased_at, total, lines, grocery_list_id) VALUES ('seed-receipt-sun', 'ah', ${q(d(mon - 1))}, ${Math.round(lines.reduce((t, l) => t + l.price, 0) * 100) / 100}, ${json(lines)}, 'seed-list-this');`,
 	);
 }
 
