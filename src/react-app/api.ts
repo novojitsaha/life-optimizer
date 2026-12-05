@@ -25,6 +25,7 @@ import type {
 	GoalWithProgress,
 	HabitInput,
 	HabitLog,
+	HabitDaySummary,
 	HabitWithStats,
 	Occurrence,
 } from "../shared/life";
@@ -112,6 +113,7 @@ export const listHabits = (includeArchived = false) => request<{ today: string; 
 export const createHabit = (body: Partial<HabitInput>) => send<{ id: string }>("POST", "/api/habits", body);
 export const updateHabit = (id: string, body: Partial<HabitInput> & { archived?: boolean }) => send<unknown>("PATCH", `/api/habits/${id}`, body);
 export const deleteHabit = (id: string) => send<{ result: "deleted" | "archived" }>("DELETE", `/api/habits/${id}`);
+export const getHabitDays = (from: string, to: string) => request<HabitDaySummary[]>(`/api/habits/days?${qs({ from, to })}`);
 export const getHabitLogs = (id: string, from?: string, to?: string) => request<HabitLog[]>(`/api/habits/${id}/logs?${qs({ from, to })}`);
 export const setHabitLog = (id: string, date: string, body: { status: HabitLog["status"]; count?: number; note?: string | null }) => send<HabitLog>("PUT", `/api/habits/${id}/logs/${date}`, body);
 export const clearHabitLog = (id: string, date: string) => send<unknown>("DELETE", `/api/habits/${id}/logs/${date}`);

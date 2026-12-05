@@ -15,6 +15,7 @@ import {
 	deleteHabit,
 	getHabit,
 	getSettings,
+	habitDays,
 	goalCheckins,
 	goalInputError,
 	habitLogs,
@@ -134,6 +135,13 @@ life.delete("/events/:id", async (c) => {
 life.get("/habits", async (c) => {
 	const today = await localToday(c.env.DB);
 	return c.json({ today, habits: await listHabits(c.env.DB, today, { includeArchived: c.req.query("include_archived") === "1" }) });
+});
+
+life.get("/habits/days", async (c) => {
+	const from = c.req.query("from");
+	const to = c.req.query("to");
+	if (!from || !to || !isoDate.safeParse(from).success || !isoDate.safeParse(to).success || to < from || daysBetween(from, to) > 92) return c.json({ error: "from and to (YYYY-MM-DD, up to 92 days apart) are required" }, 400);
+	return c.json(await habitDays(c.env.DB, from, to, await localToday(c.env.DB)));
 });
 
 life.post("/habits", async (c) => {

@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
 import { HabitForm } from "@/components/life/habit-form";
 import { Button } from "@/components/life/ui";
+import { toWall } from "@/lib/dates";
 import { optimistic, saveHabitChange } from "@/lib/habits";
 import { href, navigate } from "@/router";
 
@@ -22,8 +23,7 @@ export const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateSt
 
 export function eventTime(o: Occurrence, tz: string): string {
 	if (o.all_day) return "All day";
-	const f = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: tz });
-	return `${f(o.start)}–${f(o.end)}`;
+	return `${toWall(o.start, tz).slice(11)}–${toWall(o.end, tz).slice(11)}`;
 }
 
 const STARTERS = [
@@ -199,7 +199,7 @@ export function Today({ params }: { params: URLSearchParams }) {
 													<PaceBadge pace={g.progress.pace} />
 												</div>
 												<p className="text-xs text-muted-foreground">
-													{g.progress.current !== null && g.target_value !== null ? `${g.progress.current} of ${g.target_value} ${g.unit ?? ""}` : "No progress logged"}
+													{g.progress.current !== null && g.target_value !== null ? `${Math.round(g.progress.current * 10) / 10} of ${g.target_value}${g.unit ? (g.unit === "%" ? "%" : ` ${g.unit}`) : ""}` : "No progress logged"}
 													{g.progress.days_left !== null && ` · ${g.progress.days_left} days left`}
 												</p>
 											</li>

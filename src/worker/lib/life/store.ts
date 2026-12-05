@@ -1,10 +1,10 @@
 // Database access for habits, goals and settings, shared by the API routes
 // and the AI tools so both always agree.
-import type { Goal, GoalCheckin, GoalInput, GoalWithProgress, Habit, HabitInput, HabitLog, HabitWithStats } from "../../../shared/life";
+import type { Goal, GoalCheckin, GoalInput, GoalWithProgress, Habit, HabitDaySummary, HabitInput, HabitLog, HabitWithStats } from "../../../shared/life";
 import type { Data } from "../data";
-import { addDays, isValidTimeZone, today as todayIn } from "./dates";
+import { addDays, eachDay, isValidTimeZone, today as todayIn } from "./dates";
 import { financeValue, manualValue, needsAttention, parseFinanceRule, progress } from "./goals";
-import { habitStats, rateSince } from "./streaks";
+import { dayState, habitStats, rateSince } from "./streaks";
 
 const now = () => new Date().toISOString();
 export const newId = () => crypto.randomUUID();
@@ -282,4 +282,28 @@ export async function updateGoal(db: D1Database, id: string, input: Partial<Goal
 export async function goalCheckins(db: D1Database, goalId: string): Promise<GoalCheckin[]> {
 	const { results } = await db.prepare("SELECT * FROM goal_checkins WHERE goal_id = ? ORDER BY date DESC, id DESC").bind(goalId).all<GoalCheckin>();
 	return results;
+}
+
+/**
+ * Per day in [from, to]: how many active habits were due and how many were
+ * done. Days after today count nothing done; per_week habits count as due
+ * every day (the month view shows a ring, not a judgement).
+ */
+export async function habitDays(db: D1Database, from: string, to: string, today: string): Promise<HabitDaySummary[]> {
+	const { results: habits } = await db.prepare("SELECT * FROM habits WHERE archived_at IS NULL").all<Habit>();
+	const logs = await logsFor(db, habits.map((h) => h.id), from);
+	const byKey = new Map<string, HabitLog>();
+	for (const [id, ls] of logs) for (const l of ls) if (l.date <= to) byKey.set(`${id}|${l.date}`, l);
+	return [...eachDay(from, to)].map((date) => {
+		let due = 0;
+		let done = 0;
+		for (const h of habits) {
+			const state = dayState(h, byKey.get(`${h.id}|${date}`), date, today);
+			if (state === "not_due" && !(h.schedule === "per_week" && date >= h.start_date && date <= today)) continue;
+			if (state === "skipped") continue;
+			due++;
+			if (state === "done") done++;
+		}
+		return { date, due, done };
+	});
 }
