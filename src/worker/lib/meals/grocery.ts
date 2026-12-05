@@ -1,12 +1,12 @@
 // Albert Heijn products for grocery list lines: which product, how many packs,
-// an estimated price and the AH aisle. Works from the stored catalogue; with an
-// Apify token, lines the catalogue can't match are searched live first.
+// an estimated price and the AH aisle. With an Apify token, the list's
+// ingredients without a product seen in the last week are looked up first.
 import type { ApifyConfig } from "./ah";
 import type { Decorate, ListItemDraft } from "./plans";
-import { chooseProduct, searchLive, searchQuery, type MatchIngredient, type Product } from "./products";
+import { chooseProduct, refreshIngredients, type MatchIngredient, type Product } from "./products";
 import { getProfile, selectRows } from "./store";
 
-const LIVE_SEARCH_MAX = 6;
+const LIVE_SEARCH_MAX = 25;
 
 export async function groceryDecorator(db: D1Database, cfg?: ApifyConfig): Promise<Decorate | undefined> {
 	const { n } = (await db.prepare("SELECT count(*) AS n FROM products").first<{ n: number }>()) ?? { n: 0 };
@@ -22,16 +22,9 @@ export async function groceryDecorator(db: D1Database, cfg?: ApifyConfig): Promi
 			return ing ? chooseProduct(ing, need, products, { preferFresh }) : null;
 		};
 		if (cfg) {
-			const missing = items.filter((i) => i.ingredient_id && ings.has(i.ingredient_id) && !pick(i)).slice(0, LIVE_SEARCH_MAX);
-			if (missing.length) {
-				await Promise.all(
-					missing.map((i) => {
-						const ing = ings.get(i.ingredient_id!)!;
-						return searchLive(db, cfg, searchQuery(ing), 8).catch((e) => console.error("AH search", ing.name, e));
-					}),
-				);
-				products = (await db.prepare("SELECT * FROM products").all<Product>()).results;
-			}
+			// Look up on AH only this list's ingredients with no product from the last week.
+			const r = await refreshIngredients(db, cfg, [...ings.keys()], { max: LIVE_SEARCH_MAX });
+			if (r.searched.length) products = (await db.prepare("SELECT * FROM products").all<Product>()).results;
 		}
 		return items.map((i) => {
 			const c = pick(i);

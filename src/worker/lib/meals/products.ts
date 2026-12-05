@@ -1,8 +1,10 @@
-// The Albert Heijn catalogue in D1: storing actor items, the weekly import
-// (started by cron, collected on a later tick), searching, and choosing the
-// product and pack count for a grocery list line.
-import { newId } from "../life/store";
-import { datasetPage, fetchOff, getRun, normaliseProduct, searchAH, startCatalogueRun, type ApifyConfig, type ProductDraft } from "./ah";
+// The Albert Heijn products in D1: only what the meal plans need. Each
+// ingredient is looked up on AH when it has no product seen in the last week
+// (weekly, and when a grocery list is built), then products are matched to
+// list lines with a pack count.
+import { addDays, weekdayIndex } from "../life/dates";
+import { localToday, newId } from "../life/store";
+import { fetchOff, searchAH, type ApifyConfig, type ProductDraft } from "./ah";
 
 export interface Product extends ProductDraft {
 	id: string;
@@ -34,82 +36,6 @@ export async function upsertProducts(db: D1Database, items: ProductDraft[]): Pro
 	);
 	for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
 	return items.length;
-}
-
-// --- Weekly catalogue import ------------------------------------------------
-
-export interface ImportState {
-	run_id?: string;
-	dataset_id?: string;
-	status: "running" | "done" | "failed";
-	started_at: string;
-	finished_at?: string;
-	items?: number;
-	error?: string;
-}
-const KEY = "ah_catalogue_import";
-
-export async function importState(db: D1Database): Promise<ImportState | null> {
-	const r = await db.prepare("SELECT value FROM settings WHERE key = ?").bind(KEY).first<{ value: string }>();
-	try {
-		return r ? (JSON.parse(r.value) as ImportState) : null;
-	} catch {
-		return null;
-	}
-}
-const saveState = (db: D1Database, s: ImportState) =>
-	db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(KEY, JSON.stringify(s)).run();
-
-export async function startImport(db: D1Database, cfg: ApifyConfig): Promise<ImportState> {
-	const run = await startCatalogueRun(cfg);
-	const s: ImportState = { run_id: run.id, dataset_id: run.defaultDatasetId, status: "running", started_at: now() };
-	await saveState(db, s);
-	return s;
-}
-
-/** Collect a finished import run into `products`. */
-export async function collectImport(db: D1Database, cfg: ApifyConfig, s: ImportState): Promise<ImportState> {
-	if (s.status !== "running" || !s.run_id) return s;
-	const run = await getRun(cfg, s.run_id);
-	if (["READY", "RUNNING"].includes(run.status)) return s;
-	if (run.status !== "SUCCEEDED") {
-		const failed: ImportState = { ...s, status: "failed", finished_at: now(), error: `Apify run ${run.status}` };
-		await saveState(db, failed);
-		return failed;
-	}
-	let items = 0;
-	for (let offset = 0; ; offset += 1000) {
-		const page = await datasetPage(cfg, s.dataset_id ?? run.defaultDatasetId, offset);
-		items += await upsertProducts(db, page.map(normaliseProduct).filter((p): p is ProductDraft => !!p));
-		if (page.length < 1000) break;
-	}
-	const done: ImportState = { ...s, status: "done", finished_at: now(), items };
-	await saveState(db, done);
-	return done;
-}
-
-const DAY = 86_400_000;
-
-/**
- * Cron tick: collect a running import, or start the weekly one. Runs Friday
- * onwards so bonus prices match the coming week when the plan is made on Sunday.
- */
-export async function catalogueTick(db: D1Database, cfg: ApifyConfig | undefined, at = new Date()): Promise<ImportState | null> {
-	if (!cfg) return null;
-	const s = await importState(db);
-	if (s?.status === "running") {
-		// Give up on a run nobody collected within a day.
-		if (at.getTime() - Date.parse(s.started_at) > DAY) {
-			const stale: ImportState = { ...s, status: "failed", finished_at: now(), error: "Run not finished after a day" };
-			await saveState(db, stale);
-			return stale;
-		}
-		return collectImport(db, cfg, s);
-	}
-	const last = s ? Date.parse(s.started_at) : 0;
-	const weekend = [5, 6, 0].includes(at.getUTCDay());
-	if (at.getTime() - last > 6 * DAY && (weekend || !s)) return startImport(db, cfg);
-	return s;
 }
 
 // --- Search and matching ----------------------------------------------------
@@ -256,4 +182,80 @@ export async function linkProduct(db: D1Database, ingredientId: string, productI
 		db.prepare("UPDATE products SET ingredient_id = NULL, updated_at = ? WHERE ingredient_id = ? AND id != ?").bind(now(), ingredientId, productId),
 		db.prepare("UPDATE products SET ingredient_id = ?, updated_at = ? WHERE id = ?").bind(ingredientId, now(), productId),
 	]);
+}
+
+// --- Targeted refresh ---------------------------------------------------------
+
+const DAY = 86_400_000;
+/** Products older than this are looked up again (prices and bonus offers change weekly). */
+export const STALE_DAYS = 6;
+
+export interface RefreshState {
+	at: string;
+	ingredients: number;
+	searched: string[];
+	errors: string[];
+}
+const KEY = "ah_refresh";
+
+export async function refreshState(db: D1Database): Promise<RefreshState | null> {
+	const r = await db.prepare("SELECT value FROM settings WHERE key = ?").bind(KEY).first<{ value: string }>();
+	try {
+		return r ? (JSON.parse(r.value) as RefreshState) : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Look up on AH only the ingredients that have no product seen in the last
+ * STALE_DAYS (or none at all). A few searches run at once; at most `max`.
+ */
+export async function refreshIngredients(db: D1Database, cfg: ApifyConfig, ingredientIds: string[], opts: { max?: number; at?: Date } = {}): Promise<RefreshState> {
+	const at = opts.at ?? new Date();
+	const ids = [...new Set(ingredientIds)];
+	const ings = ids.length
+		? (await db.prepare(`SELECT id, name, name_nl FROM ingredients WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<MatchIngredient>()).results
+		: [];
+	const cutoff = new Date(at.getTime() - STALE_DAYS * DAY).toISOString();
+	const fresh = (await db.prepare("SELECT * FROM products WHERE last_seen_at >= ?").bind(cutoff).all<Product>()).results;
+	const stale = ings.filter((i) => !chooseProduct(i, { grams: 100, pieces: null }, fresh, { preferFresh: false }) && !fresh.some((p) => p.ingredient_id === i.id));
+	const todo = stale.slice(0, opts.max ?? 25);
+	const errors: string[] = [];
+	for (let k = 0; k < todo.length; k += 4) {
+		await Promise.all(
+			todo.slice(k, k + 4).map((i) =>
+				searchLive(db, cfg, searchQuery(i), 8).catch((e: Error) => {
+					errors.push(`${i.name}: ${e.message.slice(0, 120)}`);
+				}),
+			),
+		);
+	}
+	const state: RefreshState = { at: at.toISOString(), ingredients: ings.length, searched: todo.map((i) => i.name), errors };
+	await db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(KEY, JSON.stringify(state)).run();
+	return state;
+}
+
+/** Ingredients of the planned recipes from `from` to the end of next week. */
+export async function plannedIngredients(db: D1Database, from: string): Promise<string[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT DISTINCT ri.ingredient_id FROM meal_slots s JOIN recipe_ingredients ri ON ri.recipe_id = s.recipe_id
+			 WHERE s.kind = 'recipe' AND s.date BETWEEN ? AND ? AND ri.optional = 0`,
+		)
+		.bind(from, addDays(from, 13))
+		.all<{ ingredient_id: string }>();
+	return results.map((r) => r.ingredient_id);
+}
+
+/**
+ * Cron tick: once a week, on Saturday (local), refresh the products for the
+ * planned meals, so bonus offers and prices are current for Sunday's list.
+ */
+export async function weeklyRefresh(db: D1Database, cfg: ApifyConfig | undefined, at = new Date()): Promise<RefreshState | null> {
+	if (!cfg) return null;
+	const today = await localToday(db);
+	const last = await refreshState(db);
+	if (weekdayIndex(today) !== 5 || (last && at.getTime() - Date.parse(last.at) < STALE_DAYS * DAY)) return null;
+	return refreshIngredients(db, cfg, await plannedIngredients(db, today), { at });
 }

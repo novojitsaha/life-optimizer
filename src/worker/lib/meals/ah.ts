@@ -1,31 +1,18 @@
-// Albert Heijn products through Apify actors, plus Open Food Facts macros for
-// packaged products. Pure parsing lives here; the D1 side is in products.ts.
-// Two actors: a cheap catalogue import by taxonomy (weekly, all fresh
-// categories) and a search actor for anything the catalogue misses.
+// Albert Heijn products through an Apify search actor (only the ingredients
+// the plans need), plus Open Food Facts macros for packaged products. Pure
+// parsing lives here; the D1 side is in products.ts.
 
 export interface ApifyConfig {
 	token: string;
 	/** Search by query or EAN. */
 	searchActor: string;
-	/** Bulk import by taxonomy slug. */
-	catalogueActor: string;
-	taxonomies: string[];
 }
 
 export const DEFAULT_SEARCH_ACTOR = "studio-amba~albert-heijn-scraper";
-export const DEFAULT_CATALOGUE_ACTOR = "chipendale~albert-heijn-products";
-/** AH taxonomy slugs for fresh food; override with APIFY_AH_TAXONOMIES (comma separated). */
-export const DEFAULT_TAXONOMIES = ["groente-aardappelen", "fruit-verse-sappen", "vlees", "vis", "kaas", "zuivel-eieren"];
 
-export function apifyConfig(env: { APIFY_TOKEN?: string; APIFY_AH_ACTOR?: string; APIFY_AH_CATALOGUE_ACTOR?: string; APIFY_AH_TAXONOMIES?: string }): ApifyConfig | undefined {
+export function apifyConfig(env: { APIFY_TOKEN?: string; APIFY_AH_ACTOR?: string }): ApifyConfig | undefined {
 	if (!env.APIFY_TOKEN) return undefined;
-	const tax = env.APIFY_AH_TAXONOMIES?.split(",").map((t) => t.trim()).filter(Boolean);
-	return {
-		token: env.APIFY_TOKEN,
-		searchActor: (env.APIFY_AH_ACTOR || DEFAULT_SEARCH_ACTOR).replace("/", "~"),
-		catalogueActor: (env.APIFY_AH_CATALOGUE_ACTOR || DEFAULT_CATALOGUE_ACTOR).replace("/", "~"),
-		taxonomies: tax?.length ? tax : DEFAULT_TAXONOMIES,
-	};
+	return { token: env.APIFY_TOKEN, searchActor: (env.APIFY_AH_ACTOR || DEFAULT_SEARCH_ACTOR).replace("/", "~") };
 }
 
 /** A product row as stored in `products` (without ids and timestamps). */
@@ -134,26 +121,6 @@ export async function searchAH(cfg: ApifyConfig, query: string, max = 10): Promi
 		body: JSON.stringify({ searchQuery: query, maxResults: max, fetchDetails: true }),
 	});
 	return items.map(normaliseProduct).filter((p): p is ProductDraft => !!p);
-}
-
-export interface RunInfo {
-	id: string;
-	status: string;
-	defaultDatasetId: string;
-}
-
-/** Start the catalogue import; it runs on Apify and is collected later. */
-export async function startCatalogueRun(cfg: ApifyConfig): Promise<RunInfo> {
-	const r = await apify<{ data: RunInfo }>(cfg, `/acts/${cfg.catalogueActor}/runs`, { method: "POST", body: JSON.stringify({ taxonomies: cfg.taxonomies }) });
-	return r.data;
-}
-
-export async function getRun(cfg: ApifyConfig, runId: string): Promise<RunInfo> {
-	return (await apify<{ data: RunInfo }>(cfg, `/actor-runs/${runId}`)).data;
-}
-
-export async function datasetPage(cfg: ApifyConfig, datasetId: string, offset: number, limit = 1000): Promise<Record<string, unknown>[]> {
-	return apify<Record<string, unknown>[]>(cfg, `/datasets/${datasetId}/items?clean=true&format=json&offset=${offset}&limit=${limit}`);
 }
 
 export interface OffNutrition {
