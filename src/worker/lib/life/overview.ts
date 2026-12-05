@@ -1,5 +1,6 @@
 // One day at a glance (events, habits, goals): used by GET /api/today, the
 // day_overview AI tool, the chat's starting context and, later, the morning brief.
+import { mealBrief, reviewDay } from "../meals/review";
 import { targetFor } from "../meals/nutrition";
 import type { DayOverviewResponse, Occurrence } from "../../../shared/life";
 import type { Data } from "../data";
@@ -65,6 +66,9 @@ export async function lifeContext(db: D1Database, getData: () => Promise<Data>):
 	if (o.habits.length) parts.push(`Today's habits:\n${o.habits.map((h) => `- ${habitLine(h)}`).join("\n")}`);
 	const meals = await mealLine(db, o.date).catch(() => null);
 	if (meals) parts.push(meals);
+	const brief = await mealBrief(db, o.date).catch(() => []);
+	if (brief.length) parts.push(brief.join("\n"));
+	if (reviewDay(o.date)) parts.push("It's the weekend: if the user talks about meals, offer the weekly review (weekly_review) before planning next week.");
 	parts.push(o.events.length ? `Today's calendar:\n${o.events.map((e) => `- ${fmtTime(e, o.timezone)} ${e.title}${e.location ? ` @ ${e.location}` : ""}`).join("\n")}` : "Nothing on the calendar today.");
 	return parts.join("\n\n");
 }

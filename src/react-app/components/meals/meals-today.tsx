@@ -3,7 +3,7 @@
 // Off-plan meals are logged in the chat, which estimates their macros.
 // Buttons are plain buttons in reading order; each log result is announced in
 // a polite live region.
-import { ChefHat, Check, MessageSquare, SkipForward, Undo2, Utensils } from "lucide-react";
+import { BellRing, ChefHat, Check, MessageSquare, SkipForward, Undo2, Utensils } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { DaySlot, DayStatus, MealSlot } from "../../../shared/meals";
@@ -27,10 +27,14 @@ function plannedText(s: DaySlot): string {
 
 export function MealsToday({ date, future }: { date: string; future: boolean }) {
 	const [day, setDay] = useState<DayStatus | null>(null);
+	const [brief, setBrief] = useState<string[]>([]);
 	const [busy, setBusy] = useState<MealSlot | null>(null);
 	const [said, setSaid] = useState("");
 	const load = useCallback(() => {
-		getMealDay(date).then(setDay, (e: Error) => toast.error(e.message));
+		getMealDay(date).then((d) => {
+			setDay(d);
+			setBrief((d.brief ?? []).filter((l) => !l.startsWith("Meals today") && !l.startsWith("Cook session")));
+		}, (e: Error) => toast.error(e.message));
 	}, [date]);
 	useEffect(load, [load]);
 
@@ -88,6 +92,16 @@ export function MealsToday({ date, future }: { date: string; future: boolean }) 
 				{day.target && <Progress value={pct} aria-label={`${Math.round(day.eaten.kcal)} of ${day.target.kcal} kcal eaten`} className="mt-1" />}
 			</CardHeader>
 			<CardContent className="space-y-3">
+				{brief.length > 0 && (
+					<ul className="space-y-1 rounded-lg bg-amber-500/10 p-2 text-sm" aria-label="Reminders">
+						{brief.map((b) => (
+							<li key={b} className="flex gap-2">
+								<BellRing className="mt-0.5 size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+								{b}
+							</li>
+						))}
+					</ul>
+				)}
 				{day.cook_sessions.map((c) => (
 					<a key={c.id} href={href("/meals/cook", { session: c.id })} className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2 text-sm hover:bg-muted">
 						<ChefHat className="size-4 shrink-0 text-primary" aria-hidden="true" />

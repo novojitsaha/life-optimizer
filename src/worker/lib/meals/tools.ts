@@ -12,6 +12,7 @@ import { targetFor } from "./nutrition";
 import { importState, searchProducts, type Product } from "./products";
 import { dayStatus, listBatches, listSessions } from "./cooking";
 import { pantryStatus } from "./pantry";
+import { mealBrief, weeklyReview } from "./review";
 import { grocerySpend, listReceipts } from "./receipts";
 import { NEVO_CREDIT, bodyMetrics, findRecipe, getProfile, latestWeight, listTargets, searchIngredients, searchRecipes, setupGaps, type Recipe } from "./store";
 
@@ -251,10 +252,11 @@ export const COOK_TOOLS = [
 			"One day of eating: planned meals (with recipe, portions, minutes), what's logged, kcal and macros eaten vs target, what's left, the projected total if the rest of the plan is eaten, cook sessions that day, and the cooked boxes in the fridge and freezer (portions left, use-by). Use for 'how am I doing today', 'what can I still eat', before logging, and when suggesting what to eat.",
 		inputSchema: z.object({ date: date.optional().describe("Default today") }),
 		async execute(_d, q, db) {
-			const day = await dayStatus(db, q.date ?? (await localToday(db)));
-			const boxes = await listBatches(db, { inStock: true });
+			const d = q.date ?? (await localToday(db));
+			const [day, boxes, brief] = await Promise.all([dayStatus(db, d), listBatches(db, { inStock: true }), mealBrief(db, d)]);
 			return {
 				...day,
+				brief,
 				slots: day.slots.map((s) => ({
 					slot: s.slot,
 					planned: s.planned ? { kind: s.planned.kind, title: s.planned.title ?? undefined, portions: s.planned.portions, location: s.planned.location, per_portion: s.planned.per_portion ?? undefined, minutes: s.planned.minutes ?? undefined, kcal_est: s.planned.kcal_est ?? undefined } : undefined,
@@ -291,4 +293,18 @@ export const PANTRY_TOOLS = [
 	}),
 ];
 
-export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS, ...COOK_TOOLS, ...PANTRY_TOOLS];
+export const REVIEW_TOOLS = [
+	tool({
+		name: "weekly_review",
+		description:
+			"Review a week of eating (default: this week on Fri-Sun, else last week): days logged and on target, average kcal and protein vs target, meals eaten as planned, skipped and off-plan, restaurant and delivery spend from the bank transactions, grocery spend vs the weekly budget, cooked boxes that went past their date, recipes eaten but not rated, weight change, and nutrition goals. Use on the weekend before planning the next week, or when asked how the week went. Lead with what went well, then one or two changes for next week.",
+		inputSchema: z.object({ week: date.optional().describe("Any date in the week") }),
+		async execute(_d, q, db, getData) {
+			const today = await localToday(db);
+			const ws = toWeekStart(q.week ?? (weekdayIndex(today) >= 4 ? today : addDays(today, -7)));
+			return weeklyReview(db, ws, today, getData);
+		},
+	}),
+];
+
+export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS, ...COOK_TOOLS, ...PANTRY_TOOLS, ...REVIEW_TOOLS];

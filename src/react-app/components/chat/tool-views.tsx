@@ -60,6 +60,7 @@ const TOOL_LABELS: Record<string, string> = {
 	create_nutrition_goal: "Added nutrition goal",
 	pantry: "Pantry",
 	update_pantry: "Updated pantry",
+	weekly_review: "Week in review",
 };
 
 const TOOL_ICONS: Record<string, typeof Wrench> = {
@@ -107,6 +108,7 @@ const TOOL_ICONS: Record<string, typeof Wrench> = {
 	create_nutrition_goal: Utensils,
 	pantry: Utensils,
 	update_pantry: Utensils,
+	weekly_review: Utensils,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results are JSON from the worker */

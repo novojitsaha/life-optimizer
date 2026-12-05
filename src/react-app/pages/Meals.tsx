@@ -15,6 +15,7 @@ import { GroceryChecklist } from "@/components/meals/grocery-checklist";
 import { PantryView } from "@/components/meals/pantry-view";
 import { PlanWeek } from "@/components/meals/plan-week";
 import { RecipeList } from "@/components/meals/recipe-list";
+import { WeekReview } from "@/components/meals/week-review";
 import { addDays, shortDate, weekStart } from "@/lib/dates";
 import { href, navigate } from "@/router";
 
@@ -107,6 +108,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 			)}
 			{tab === "plan" && week && plan?.week_start === week && <CookSessions key={`${week}|${plan.plan?.status}`} week={week} hasPlan={plan.plan?.status === "confirmed"} />}
 			{tab === "plan" && (plan && today && plan.week_start === week ? <PlanWeek view={plan} today={today} onConfirm={confirm} confirming={confirming} /> : <Skeleton className="h-64" />)}
+			{tab === "plan" && week && today && week <= today && plan?.plan && <WeekReview key={week} week={week} />}
 			{tab === "groceries" && (list === undefined ? <Skeleton className="h-64" /> : <GroceryChecklist list={list} onChange={setList} />)}
 			{tab === "pantry" && <PantryView />}
 			{tab === "recipes" && (recipes ? <RecipeList recipes={recipes} /> : <Skeleton className="h-64" />)}
