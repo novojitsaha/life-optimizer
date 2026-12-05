@@ -2,7 +2,7 @@
 // ingredient and recipe search. Never cached: meal data changes without a
 // data_version bump.
 import { z } from "zod";
-import { MEAL_SLOTS } from "../../../shared/meals";
+import { MEAL_SLOTS, SUPERMARKETS } from "../../../shared/meals";
 import type { FinanceTool } from "../tools";
 import { addDays, daysBetween, weekdayIndex } from "../life/dates";
 import { listForWeek, planView, toWeekStart, type PlanView } from "./plans";
@@ -229,15 +229,17 @@ export const PRODUCT_TOOLS = [
 	tool({
 		name: "search_products",
 		description:
-			"Search the stored Albert Heijn catalogue (Dutch product names work best: 'kipfilet', 'broccoli', 'volle yoghurt'). Returns pack size, price, bonus offers, aisle, and which ingredient a product is linked to. Only products for planned ingredients are stored (looked up weekly and when a grocery list is built); also says when that last ran. Use find_ah_products to search the live AH site when nothing fits.",
+			"Search the stored products of the user's grocery store (rules.grocery_store, Albert Heijn by default; Dutch product names work best: 'kipfilet', 'broccoli', 'volle yoghurt'). Returns pack size, price, bonus offers, aisle, and which ingredient a product is linked to. Only products for planned ingredients are stored (looked up weekly and when a grocery list is built); also says when that last ran. Use find_store_products to search the store live when nothing fits.",
 		inputSchema: z.object({ query: z.string().min(1).max(80), limit: z.number().int().min(1).max(25).optional() }),
 		async execute(_d, q, db) {
+			const store = (await getProfile(db)).rules.grocery_store;
 			const [products, state, count] = await Promise.all([
-				searchProducts(db, q.query, q.limit ?? 10),
+				searchProducts(db, q.query, q.limit ?? 10, store),
 				refreshState(db),
-				db.prepare("SELECT count(*) AS n FROM products").first<{ n: number }>(),
+				db.prepare("SELECT count(*) AS n FROM products WHERE supermarket = ?").bind(store).first<{ n: number }>(),
 			]);
 			return {
+				store: SUPERMARKETS[store],
 				products: products.map(productSummary),
 				catalogue: { products: count?.n ?? 0, last_refresh: state ? { at: state.at, searched: state.searched.length, errors: state.errors.length ? state.errors : undefined } : "never" },
 			};

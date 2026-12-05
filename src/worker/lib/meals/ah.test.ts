@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { normaliseProduct, offMacros, parsePack } from "./ah";
+import { describe, expect, it, vi } from "vitest";
+import { mealRules, parseMealRules } from "../../../shared/meals";
+import { normaliseProduct, offMacros, parsePack, searchStore } from "./ah";
 import { chooseProduct, nameScore, packsFor, type Product } from "./products";
 
 describe("parsePack", () => {
@@ -42,7 +43,51 @@ describe("normaliseProduct", () => {
 		expect(p).toMatchObject({ external_id: "wi200", barcode: "8710400000001", price: 6.49, pack_grams: 500, bonus_text: null, url: "https://www.ah.nl/x" });
 	});
 
+	it("reads the multi-store actor's fields", () => {
+		const p = normaliseProduct({ id: "ah-1525", query: "kipfilet", supermarket: "ah", name: "AH Kipfilet", price_eur: 5.49, unit_price_eur: 10.98, unit: "kg", unit_size: 0.5, discount: 6.99, url: "https://www.ah.nl/producten/product/wi1525" });
+		expect(p).toMatchObject({ external_id: "ah-1525", barcode: null, price: 5.49, pack_grams: 500, unit_price_text: "€ 10.98/kg", bonus_text: "Was € 6.99", url: "https://www.ah.nl/producten/product/wi1525" });
+		expect(normaliseProduct({ id: "e", name: "Eieren", price_eur: 2.5, unit: "st", unit_size: 10 })).toMatchObject({ pack_pieces: 10, bonus_text: null });
+	});
+
+	it("keeps the supermarket and prefixes ids outside AH", () => {
+		expect(normaliseProduct({ id: "123", supermarket: "jumbo", name: "Jumbo Kipfilet", price_eur: 5 })).toMatchObject({ supermarket: "jumbo", external_id: "jumbo:123", url: null });
+		expect(normaliseProduct({ id: "123", supermarket: "costco", name: "X" })).toBeNull();
+		expect(normaliseProduct({ name: "AH Kipfilet", sku: "wi200" })?.supermarket).toBe("ah");
+	});
+
 	it("skips items without a name or id", () => expect(normaliseProduct({ price: 1 })).toBeNull());
+});
+
+describe("searchStore", () => {
+	it("asks the multi-store actor for one store and drops the others", async () => {
+		const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+			expect(JSON.parse(String(init?.body))).toMatchObject({ keyterms: ["kipfilet"], supermarkets: ["jumbo"], maxResults: 5 });
+			return Response.json([
+				{ id: "1", supermarket: "jumbo", name: "Jumbo Kipfilet", price_eur: 5 },
+				{ id: "2", supermarket: "ah", name: "AH Kipfilet", price_eur: 6 },
+			]);
+		});
+		vi.stubGlobal("fetch", fetch);
+		const found = await searchStore({ token: "t", searchActor: "harvestedge~dutch-supermarkets-all-11" }, "kipfilet", 5, "jumbo");
+		expect(found.map((p) => p.external_id)).toEqual(["jumbo:1"]);
+		vi.unstubAllGlobals();
+	});
+
+	it("the AH-only actor finds nothing at other stores", async () => {
+		const fetch = vi.fn();
+		vi.stubGlobal("fetch", fetch);
+		expect(await searchStore({ token: "t", searchActor: "studio-amba~albert-heijn-scraper" }, "kip", 5, "lidl")).toEqual([]);
+		expect(fetch).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+});
+
+describe("grocery_store rule", () => {
+	it("defaults to Albert Heijn and rejects unknown stores", () => {
+		expect(mealRules.parse({}).grocery_store).toBe("ah");
+		expect(parseMealRules(JSON.stringify({ grocery_store: "jumbo" })).grocery_store).toBe("jumbo");
+		expect(parseMealRules(JSON.stringify({ grocery_store: "costco", prefer_fresh: false }))).toMatchObject({ grocery_store: "ah", prefer_fresh: false });
+	});
 });
 
 describe("offMacros", () => {
@@ -54,6 +99,7 @@ describe("offMacros", () => {
 });
 
 const prod = (p: Partial<Product>): Product => ({
+	supermarket: "ah",
 	id: p.name ?? "x",
 	external_id: p.name ?? "x",
 	barcode: null,

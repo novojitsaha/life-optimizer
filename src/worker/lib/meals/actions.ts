@@ -2,7 +2,7 @@
 // ingredients and recipes. Chat only. Each change is stored in ai_actions with
 // a row snapshot, so the chat's Undo button puts things back.
 import { z } from "zod";
-import { MEAL_SLOTS, mealRules } from "../../../shared/meals";
+import { MEAL_SLOTS, SUPERMARKETS, mealRules } from "../../../shared/meals";
 import { action, recordAction, type ActionContext, type ActionResult } from "../ai-actions";
 import { addDays } from "../life/dates";
 import { createGoal, localToday } from "../life/store";
@@ -119,7 +119,7 @@ export const MEAL_ACTIONS = [
 	action({
 		name: "update_meal_profile",
 		description:
-			"Save the user's meal setup when they tell you about it: height, birth year, sex, activity level, dietary rules (e.g. 'halal', 'no pork'), allergies, dislikes, weekly grocery budget (EUR), and planning rules. Rules are soft defaults you can change any time: batch_max_minutes, quick_max_minutes, cook_sessions_per_week, batch_repeat_max, fridge_days_max, office_lunch_days (0 = Monday), prefer_fresh, freezer_buffer_portions, recipe_repeat_days, notes. Only send what changed; null resets a rule.",
+			"Save the user's meal setup when they tell you about it: height, birth year, sex, activity level, dietary rules (e.g. 'halal', 'no pork'), allergies, dislikes, weekly grocery budget (EUR), and planning rules. Rules are soft defaults you can change any time: batch_max_minutes, quick_max_minutes, cook_sessions_per_week, batch_repeat_max, fridge_days_max, office_lunch_days (0 = Monday), prefer_fresh, freezer_buffer_portions, recipe_repeat_days, grocery_day, grocery_time, grocery_minutes, grocery_store (supermarket code: ah, jumbo, lidl, aldi, plus, dirk, vomar, hoogvliet, spar, poiesz, dekamarkt), notes. Only send what changed; null resets a rule.",
 		inputSchema: z.object({
 			height_cm: z.number().min(100).max(250).optional(),
 			birth_year: z.number().int().min(1920).max(2015).optional(),
@@ -416,24 +416,25 @@ export const PLAN_ACTIONS = [
 
 export const PRODUCT_ACTIONS = [
 	action({
-		name: "find_ah_products",
+		name: "find_store_products",
 		description:
-			"Search the live Albert Heijn site (through Apify; takes up to a minute) and add the results to the catalogue, with Open Food Facts macros for packaged products. Use when search_products finds nothing that fits. Dutch queries work best.",
+			"Search the user's grocery store live (rules.grocery_store, Albert Heijn by default; through Apify, takes up to a minute) and add the results to the catalogue, with Open Food Facts macros for packaged products when there's a barcode. Use when search_products finds nothing that fits. Dutch queries work best.",
 		inputSchema: z.object({ query: z.string().min(2).max(80), max: z.number().int().min(1).max(20).optional() }),
 		async execute(q, ctx) {
-			if (!ctx.apify) return { ok: false, error: "Albert Heijn search isn't set up (APIFY_TOKEN secret missing)." };
+			if (!ctx.apify) return { ok: false, error: "Store search isn't set up (APIFY_TOKEN secret missing)." };
+			const store = (await getProfile(ctx.db)).rules.grocery_store;
 			try {
-				const found = await searchLive(ctx.db, ctx.apify, q.query, q.max ?? 10);
-				return { ok: true, products: found.map(productSummary) };
+				const found = await searchLive(ctx.db, ctx.apify, q.query, q.max ?? 10, store);
+				return { ok: true, store: SUPERMARKETS[store], products: found.map(productSummary) };
 			} catch (e) {
-				return { ok: false, error: `Albert Heijn search failed: ${(e as Error).message}` };
+				return { ok: false, error: `${SUPERMARKETS[store]} search failed: ${(e as Error).message}` };
 			}
 		},
 	}),
 	action({
 		name: "link_product",
 		description:
-			"Use one Albert Heijn product for an ingredient on future grocery lists (e.g. the user prefers 'AH Kipfilet 500 g' for chicken breast). Re-run confirm_meal_plan to refresh this week's list.",
+			"Use one store product for an ingredient on future grocery lists at that store (e.g. the user prefers 'AH Kipfilet 500 g' for chicken breast). Re-run confirm_meal_plan to refresh this week's list.",
 		inputSchema: z.object({ ingredient: z.string().min(1).describe("Ingredient id or name"), product_id: z.string().min(1) }),
 		async execute(q, ctx) {
 			const [ing, product] = await Promise.all([findIngredient(ctx.db, q.ingredient), getProduct(ctx.db, q.product_id)]);

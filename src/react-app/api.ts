@@ -135,6 +135,7 @@ export const undoAiAction = (id: string) => send<{ ok: true }>("POST", `/api/ai-
 // Meals
 export const getMealProfile = () =>
 	request<{ today: string; profile: MealProfile; weight: { date: string; weight_kg: number } | null; targets: { today: NutritionTarget | null; training: NutritionTarget | null }; setup_missing: string[] }>("/api/meals/profile");
+export const updateMealProfile = (patch: Partial<Omit<MealProfile, "rules">> & { rules?: Partial<MealProfile["rules"]> }) => send<MealProfile>("PATCH", "/api/meals/profile", patch);
 export const getMealPlan = (week?: string) => request<PlanView>(`/api/meal-plans?${qs({ week })}`);
 export const confirmMealPlan = (week: string) => send<{ plan_id: string; list_id: string }>("POST", `/api/meal-plans/confirm?${qs({ week })}`);
 export const getGroceryList = (week?: string) => request<(GroceryList & { items: GroceryItem[]; week_start: string | null }) | null>(`/api/grocery-lists?${qs({ week })}`);

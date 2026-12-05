@@ -1,14 +1,21 @@
-// Albert Heijn products through an Apify search actor (only the ingredients
-// the plans need), plus Open Food Facts macros for packaged products. Pure
-// parsing lives here; the D1 side is in products.ts.
+// Supermarket products through an Apify search actor (only the ingredients
+// the plans need), plus Open Food Facts macros for packaged products that come
+// with a barcode. Pure parsing lives here; the D1 side is in products.ts.
+//
+// The default actor searches 11 Dutch supermarkets; we ask it for the one the
+// user picked (rules.grocery_store). The older AH-only actor
+// (studio-amba~albert-heijn-scraper) still works via APIFY_AH_ACTOR, for AH
+// only, and is the one that returns barcodes.
+import { SUPERMARKETS, type Supermarket } from "../../../shared/meals";
 
 export interface ApifyConfig {
 	token: string;
-	/** Search by query or EAN. */
+	/** Search by query. */
 	searchActor: string;
 }
 
-export const DEFAULT_SEARCH_ACTOR = "studio-amba~albert-heijn-scraper";
+export const DEFAULT_SEARCH_ACTOR = "harvestedge~dutch-supermarkets-all-11";
+export const isMultiStore = (actor: string) => actor.startsWith("harvestedge~");
 
 export function apifyConfig(env: { APIFY_TOKEN?: string; APIFY_AH_ACTOR?: string }): ApifyConfig | undefined {
 	if (!env.APIFY_TOKEN) return undefined;
@@ -17,6 +24,8 @@ export function apifyConfig(env: { APIFY_TOKEN?: string; APIFY_AH_ACTOR?: string
 
 /** A product row as stored in `products` (without ids and timestamps). */
 export interface ProductDraft {
+	supermarket: Supermarket;
+	/** The actor's id; prefixed with the supermarket for anything but AH. */
 	external_id: string;
 	barcode: string | null;
 	name: string;
@@ -68,23 +77,48 @@ export function parsePack(text: string | null | undefined): { grams: number | nu
 	return { grams: null, pieces: null };
 }
 
+/**
+ * Pack size text. The multi-store actor gives `unit_size` (a number or text)
+ * with `unit` as kg, l or st; the AH actors give text like "500 g".
+ */
+function packTextOf(raw: Record<string, unknown>): string | null {
+	const size = raw.unit_size;
+	const unit = str(raw.unit);
+	if (size != null && size !== "") {
+		const n = num(size);
+		if (n != null && unit) return unit === "st" ? `${n} stuks` : `${n} ${unit}`;
+		return str(size);
+	}
+	return str(pick(raw, "salesUnitSize", "unit", "unitSize", "size"));
+}
+
 /** One actor item (either actor's field names) → a product draft. Null when unusable. */
 export function normaliseProduct(raw: Record<string, unknown>): ProductDraft | null {
 	const name = str(pick(raw, "title", "name", "productName"));
-	const ext = str(pick(raw, "webshopId", "sku", "id", "productId", "hqId", "ean"));
-	if (!name || !ext) return null;
+	const id = str(pick(raw, "webshopId", "sku", "id", "productId", "hqId", "ean"));
+	if (!name || !id) return null;
+	const code = str(raw.supermarket)?.toLowerCase() ?? "ah";
+	if (!(code in SUPERMARKETS)) return null;
+	const supermarket = code as Supermarket;
+	const ext = supermarket === "ah" || id.startsWith(`${supermarket}:`) ? id : `${supermarket}:${id}`;
 	const url = str(pick(raw, "url", "link"));
 	const images = raw.images;
 	const image =
 		str(pick(raw, "imageUrl", "image")) ??
 		(Array.isArray(images) && images.length ? str((images as Record<string, unknown>[]).reduce((a, b) => (num(b.width) ?? 0) > (num(a.width) ?? 0) ? b : a).url) : null);
-	const packText = str(pick(raw, "salesUnitSize", "unit", "unitSize", "size"));
+	const packText = packTextOf(raw);
 	const pack = parsePack(packText);
-	const isBonus = raw.isBonus === true || raw.isBonusPrice === true || pick(raw, "promotionPrice", "bonusMechanism") != null;
+	const wasPrice = num(raw.discount);
+	const isBonus = raw.isBonus === true || raw.isBonusPrice === true || pick(raw, "promotionPrice", "bonusMechanism") != null || wasPrice != null;
 	const labels = Array.isArray(raw.discountLabels) ? (raw.discountLabels as Record<string, unknown>[]).map((l) => str(l.defaultDescription)).filter(Boolean) : [];
-	const bonusText = isBonus ? (str(raw.bonusMechanism) ?? (labels.join(", ") || str(raw.bonusPeriodDescription) || "Bonus")) : null;
-	const price = num(pick(raw, "promotionPrice", "currentPrice", "price", "priceBeforeBonus"));
+	const bonusText = isBonus
+		? (str(raw.bonusMechanism) ?? (labels.join(", ") || str(raw.bonusPeriodDescription) || (wasPrice != null ? `Was € ${wasPrice.toFixed(2)}` : "Bonus")))
+		: null;
+	const price = num(pick(raw, "promotionPrice", "currentPrice", "price", "price_eur", "priceBeforeBonus"));
+	const unitPrice = num(raw.unit_price_eur);
+	const unitWord = str(raw.unit);
 	return {
+		supermarket,
 		external_id: ext,
 		barcode: str(pick(raw, "ean", "gtin", "barcode")),
 		name,
@@ -95,12 +129,12 @@ export function normaliseProduct(raw: Record<string, unknown>): ProductDraft | n
 		pack_grams: pack.grams,
 		pack_pieces: pack.pieces,
 		price,
-		unit_price_text: str(pick(raw, "unitPriceDescription", "unitPrice")),
+		unit_price_text: str(pick(raw, "unitPriceDescription", "unitPrice")) ?? (unitPrice != null ? `€ ${unitPrice.toFixed(2)}/${unitWord ?? "st"}` : null),
 		bonus_text: bonusText,
 		bonus_start: isBonus ? str(raw.bonusStartDate) : null,
 		bonus_end: isBonus ? str(raw.bonusEndDate) : null,
 		nutriscore: str(pick(raw, "nutriscore", "nutriScore"))?.toUpperCase() ?? null,
-		url: url ?? (/^\d+$/.test(ext) ? `https://www.ah.nl/producten/product/wi${ext}` : null),
+		url: url ?? (supermarket === "ah" && /^\d+$/.test(ext) ? `https://www.ah.nl/producten/product/wi${ext}` : null),
 		image_url: image,
 	};
 }
@@ -114,13 +148,21 @@ async function apify<T>(cfg: ApifyConfig, path: string, init?: RequestInit): Pro
 	return (await res.json()) as T;
 }
 
-/** Run the search actor and wait for its items (Apify allows up to 300 s). */
-export async function searchAH(cfg: ApifyConfig, query: string, max = 10): Promise<ProductDraft[]> {
+/**
+ * Run the search actor for one supermarket and wait for its items (Apify
+ * allows up to 300 s). The AH-only actor returns nothing for other stores.
+ */
+export async function searchStore(cfg: ApifyConfig, query: string, max = 10, supermarket: Supermarket = "ah"): Promise<ProductDraft[]> {
+	const multi = isMultiStore(cfg.searchActor);
+	if (!multi && supermarket !== "ah") return [];
+	const input = multi ? { keyterms: [query], supermarkets: [supermarket], maxResults: max, throttleDelay: 500 } : { searchQuery: query, maxResults: max, fetchDetails: true };
 	const items = await apify<Record<string, unknown>[]>(cfg, `/acts/${cfg.searchActor}/run-sync-get-dataset-items?timeout=120&clean=true`, {
 		method: "POST",
-		body: JSON.stringify({ searchQuery: query, maxResults: max, fetchDetails: true }),
+		body: JSON.stringify(input),
 	});
-	return items.map(normaliseProduct).filter((p): p is ProductDraft => !!p);
+	return items
+		.map(normaliseProduct)
+		.filter((p): p is ProductDraft => !!p && p.supermarket === supermarket);
 }
 
 export interface OffNutrition {

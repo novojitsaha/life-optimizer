@@ -188,13 +188,14 @@ export async function setSlot(db: D1Database, weekStart: string, s: SlotInput): 
 // Grocery lists
 
 export type ListItemDraft = Omit<GroceryItem, "id" | "list_id" | "checked" | "sort_order">;
-/** Adds store products, pack counts and prices to list items (Albert Heijn, PR 4). */
+/** Adds store products, pack counts and prices to list items (see grocery.ts). */
 export type Decorate = (items: ListItemDraft[]) => Promise<ListItemDraft[]>;
 
 /**
  * (Re)build the grocery list for a plan from its recipe slots minus the
  * pantry. Ticked items of an earlier list for the same plan stay ticked.
- * `decorate` lets the store layer (Albert Heijn products) add packs and prices.
+ * `decorate` lets the store layer (supermarket products) add packs and prices.
+ * The list is priced at the store in rules.grocery_store.
  */
 export async function buildGroceryList(
 	db: D1Database,
@@ -222,11 +223,15 @@ export async function buildGroceryList(
 	const id = old?.id ?? newId();
 	const priced = items.filter((i) => i.est_price != null);
 	const total = priced.length ? Math.round(priced.reduce((s, i) => s + (i.est_price ?? 0), 0) * 100) / 100 : null;
+	const supermarket = (await getProfile(db)).rules.grocery_store;
 	const stmts: D1PreparedStatement[] = [];
 	if (old) {
-		stmts.push(db.prepare("DELETE FROM grocery_items WHERE list_id = ?").bind(id), db.prepare("UPDATE grocery_lists SET budget = ?, estimated_total = ?, status = 'open', completed_at = NULL WHERE id = ?").bind(opts.budget, total, id));
+		stmts.push(
+			db.prepare("DELETE FROM grocery_items WHERE list_id = ?").bind(id),
+			db.prepare("UPDATE grocery_lists SET budget = ?, estimated_total = ?, supermarket = ?, status = 'open', completed_at = NULL WHERE id = ?").bind(opts.budget, total, supermarket, id),
+		);
 	} else {
-		stmts.push(db.prepare("INSERT INTO grocery_lists (id, plan_id, budget, estimated_total) VALUES (?, ?, ?, ?)").bind(id, planId, opts.budget, total));
+		stmts.push(db.prepare("INSERT INTO grocery_lists (id, plan_id, budget, estimated_total, supermarket) VALUES (?, ?, ?, ?, ?)").bind(id, planId, opts.budget, total, supermarket));
 	}
 	items.forEach((it, i) =>
 		stmts.push(
