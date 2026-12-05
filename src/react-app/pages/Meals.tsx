@@ -5,11 +5,11 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { GroceryItem, GroceryList, PlanView, Recipe } from "../../shared/meals";
-import { confirmMealPlan, getGroceryList, getMealPlan, getMealProfile, listRecipes } from "@/api";
+import { SUPERMARKETS, SUPERMARKET_CODES, type GroceryItem, type GroceryList, type PlanView, type Recipe, type Supermarket } from "../../shared/meals";
+import { confirmMealPlan, getGroceryList, getMealPlan, getMealProfile, listRecipes, updateMealProfile } from "@/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
-import { Button, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
+import { Button, SelectField, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
 import { CookSessions } from "@/components/meals/cook-sessions";
 import { GroceryChecklist } from "@/components/meals/grocery-checklist";
 import { PantryView } from "@/components/meals/pantry-view";
@@ -22,10 +22,14 @@ import { href, navigate } from "@/router";
 type Tab = "plan" | "groceries" | "pantry" | "recipes";
 type List = (GroceryList & { items: GroceryItem[] }) | null;
 
+const STORE_OPTIONS = SUPERMARKET_CODES.map((value) => ({ value, label: SUPERMARKETS[value] }));
+
 export function Meals({ params }: { params: URLSearchParams }) {
 	const tab = (["plan", "groceries", "pantry", "recipes"].includes(params.get("tab") ?? "") ? params.get("tab") : "plan") as Tab;
 	const [today, setToday] = useState<string | null>(null);
 	const [setup, setSetup] = useState<string[]>([]);
+	const [store, setStore] = useState<Supermarket | null>(null);
+	const [savingStore, setSavingStore] = useState(false);
 	const week = params.get("week") ?? (today ? weekStart(today) : null);
 	const [plan, setPlan] = useState<PlanView | null>(null);
 	const [list, setList] = useState<List | undefined>(undefined);
@@ -37,6 +41,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 		getMealProfile().then((p) => {
 			setToday(p.today);
 			setSetup(p.setup_missing);
+			setStore(p.profile.rules.grocery_store);
 		}, (e: Error) => toast.error(e.message));
 	}, []);
 	const load = useCallback(() => {
@@ -58,6 +63,25 @@ export function Meals({ params }: { params: URLSearchParams }) {
 			toast.error((e as Error).message);
 		} finally {
 			setConfirming(false);
+		}
+	};
+
+	// The store is a planning rule: the next grocery list (and Saturday's
+	// lookup) is priced there. The page owns the value; revert on failure.
+	const changeStore = async (next: Supermarket | null) => {
+		if (!next || next === store) return;
+		const prev = store;
+		setStore(next);
+		setSavingStore(true);
+		try {
+			await updateMealProfile({ rules: { grocery_store: next } });
+			const listed = plan?.plan?.status === "confirmed" || !!list;
+			toast.success(`Grocery store set to ${SUPERMARKETS[next]}`, { description: listed ? "Refresh the grocery list on the Plan tab to price it there." : "The grocery list is priced there when you confirm the plan." });
+		} catch (e) {
+			setStore(prev);
+			toast.error((e as Error).message);
+		} finally {
+			setSavingStore(false);
 		}
 	};
 
@@ -89,7 +113,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 				</p>
 			)}
 			{(tab === "plan" || tab === "groceries") && week && (
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Button variant="outline" size="icon" aria-label="Previous week" onClick={() => go({ week: addDays(week, -7) })}>
 						<ChevronLeft />
 					</Button>
@@ -103,6 +127,11 @@ export function Meals({ params }: { params: URLSearchParams }) {
 						<Button variant="ghost" size="sm" onClick={() => go({ week: null })}>
 							This week
 						</Button>
+					)}
+					{store && (
+						<div className="ml-auto">
+							<SelectField inline label="Grocery store" value={store} onChange={changeStore} options={STORE_OPTIONS} disabled={savingStore} />
+						</div>
 					)}
 				</div>
 			)}

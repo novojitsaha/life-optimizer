@@ -69,12 +69,29 @@ export function NumberField({ label, value, onChange, min, max, step, descriptio
 	);
 }
 
-export function SelectField<T extends string>({ label, value, onChange, options, placeholder }: { label: string; value: T | null; onChange: (v: T | null) => void; options: { value: T; label: string }[]; placeholder?: string }) {
+export function SelectField<T extends string>({
+	label,
+	value,
+	onChange,
+	options,
+	placeholder,
+	inline,
+	disabled,
+}: {
+	label: string;
+	value: T | null;
+	onChange: (v: T | null) => void;
+	options: { value: T; label: string }[];
+	placeholder?: string;
+	/** Label beside the trigger instead of above it, for toolbars. */
+	inline?: boolean;
+	disabled?: boolean;
+}) {
 	return (
-		<Field className="grid gap-1.5">
-			<FieldLabel className={labelClass}>{label}</FieldLabel>
-			<Select value={value} onValueChange={(v) => onChange((v as T | null) ?? null)} placeholder={placeholder}>
-				<SelectTrigger className={cn(inputClass, "flex items-center justify-between gap-2 text-left")}>
+		<Field className={inline ? "flex items-center gap-2" : "grid gap-1.5"}>
+			<FieldLabel className={cn(labelClass, inline && "shrink-0 font-normal text-muted-foreground")}>{label}</FieldLabel>
+			<Select value={value} onValueChange={(v) => onChange((v as T | null) ?? null)} placeholder={placeholder} disabled={disabled}>
+				<SelectTrigger className={cn(inputClass, "flex items-center justify-between gap-2 text-left disabled:opacity-50", inline && "w-40")}>
 					<SelectValue className="truncate data-placeholder:text-muted-foreground" />
 					<ChevronDown className="size-4 shrink-0 text-muted-foreground" />
 				</SelectTrigger>

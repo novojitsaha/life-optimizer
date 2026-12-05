@@ -2,6 +2,23 @@
 // and the React app. Quantities are grams; ingredient macros are per 100 g.
 import { z } from "zod";
 
+/** Dutch supermarkets the product lookup can search (codes from the Apify actor). */
+export const SUPERMARKETS = {
+	ah: "Albert Heijn",
+	jumbo: "Jumbo",
+	lidl: "Lidl",
+	aldi: "Aldi",
+	plus: "Plus",
+	dirk: "Dirk",
+	vomar: "Vomar",
+	hoogvliet: "Hoogvliet",
+	spar: "SPAR",
+	poiesz: "Poiesz",
+	dekamarkt: "DekaMarkt",
+} as const;
+export type Supermarket = keyof typeof SUPERMARKETS;
+export const SUPERMARKET_CODES = Object.keys(SUPERMARKETS) as [Supermarket, ...Supermarket[]];
+
 export const MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type MealSlot = (typeof MEAL_SLOTS)[number];
 
@@ -101,6 +118,8 @@ export const mealRules = z.object({
 	grocery_time: z.string().regex(/^\d{2}:\d{2}$/).default("11:00"),
 	/** Minutes the grocery run takes. */
 	grocery_minutes: z.number().int().min(10).max(240).default(45),
+	/** Supermarket the grocery list is priced at (products, packs, bonus offers). */
+	grocery_store: z.enum(SUPERMARKET_CODES).default("ah"),
 	/** Anything else the agent should keep in mind, in your words. */
 	notes: z.array(z.string().max(300)).max(30).default([]),
 });
@@ -272,6 +291,8 @@ export interface GroceryList {
 	id: string;
 	plan_id: string | null;
 	store: "ah";
+	/** Where the list is priced. */
+	supermarket: Supermarket;
 	status: "open" | "done";
 	budget: number | null;
 	estimated_total: number | null;

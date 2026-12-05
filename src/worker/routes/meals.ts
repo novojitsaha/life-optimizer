@@ -174,28 +174,31 @@ meals.patch("/grocery-items/:id", async (c) => {
 	return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
 });
 
-// --- Albert Heijn catalogue -------------------------------------------------
+// --- Store products (rules.grocery_store) ------------------------------------
+
+const groceryStore = async (db: D1Database) => (await getProfile(db)).rules.grocery_store;
 
 meals.get("/products", async (c) => {
 	const q = c.req.query("q") ?? "";
-	const [products, state] = await Promise.all([searchProducts(c.env.DB, q, 25), refreshState(c.env.DB)]);
-	return c.json({ products, last_refresh: state, live: !!apifyConfig(c.env) });
+	const store = await groceryStore(c.env.DB);
+	const [products, state] = await Promise.all([searchProducts(c.env.DB, q, 25, store), refreshState(c.env.DB)]);
+	return c.json({ store, products, last_refresh: state, live: !!apifyConfig(c.env) });
 });
 
-/** Live AH search through Apify; results are stored in the catalogue. */
+/** Live store search through Apify; results are stored in the catalogue. */
 meals.post("/products/search", async (c) => {
 	const cfg = apifyConfig(c.env);
 	if (!cfg) return c.json({ error: "Set the APIFY_TOKEN secret first." }, 400);
 	const b = await body(c, z.object({ q: z.string().min(2).max(80) }));
 	if (b instanceof Response) return b;
-	return c.json({ products: await searchLive(c.env.DB, cfg, b.q, 10) });
+	return c.json({ products: await searchLive(c.env.DB, cfg, b.q, 10, await groceryStore(c.env.DB)) });
 });
 
-/** Look up AH products now for the planned meals' ingredients that have none from the last week. */
+/** Look up store products now for the planned meals' ingredients that have none from the last week. */
 meals.post("/products/refresh", async (c) => {
 	const cfg = apifyConfig(c.env);
 	if (!cfg) return c.json({ error: "Set the APIFY_TOKEN secret first." }, 400);
-	return c.json(await refreshIngredients(c.env.DB, cfg, await plannedIngredients(c.env.DB, await localToday(c.env.DB))));
+	return c.json(await refreshIngredients(c.env.DB, cfg, await plannedIngredients(c.env.DB, await localToday(c.env.DB)), { supermarket: await groceryStore(c.env.DB) }));
 });
 
 // --- Cooking and the meal log ----------------------------------------------

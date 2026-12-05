@@ -3,7 +3,7 @@
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Check, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
-import type { GroceryItem, GroceryList } from "../../../shared/meals";
+import { SUPERMARKETS, type GroceryItem, type GroceryList } from "../../../shared/meals";
 import { checkGroceryItem } from "@/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
@@ -37,7 +37,7 @@ export function GroceryChecklist({ list, onChange }: { list: List | null; onChan
 	return (
 		<div className="space-y-4">
 			<p className="text-sm text-muted-foreground" aria-live="polite">
-				{done} of {list.items.length} ticked
+				{SUPERMARKETS[list.supermarket] ?? "Albert Heijn"} · {done} of {list.items.length} ticked
 				{list.estimated_total != null && ` · about ${money(list.estimated_total)}`}
 				{list.budget != null && ` · budget ${money(list.budget)}`}
 				{list.estimated_total != null && list.budget != null && list.estimated_total > list.budget && <span className="text-destructive"> (over budget)</span>}
