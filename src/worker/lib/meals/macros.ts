@@ -1,6 +1,8 @@
 // Calories and macros, always computed from ingredient amounts and per-100 g
 // values (NEVO, Open Food Facts or user data), never taken from a model's guess.
-import type { Ingredient, Macros } from "../../../shared/meals";
+import type { Ingredient, Macros, RecipeMacros } from "../../../shared/meals";
+
+export type { RecipeMacros };
 
 export const ZERO: Macros = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 };
 
@@ -64,15 +66,6 @@ export interface RecipeLine {
 	grams: number;
 	optional?: boolean | number;
 	ingredient: Per100 & Pick<Ingredient, "name">;
-}
-
-export interface RecipeMacros {
-	total: Macros;
-	per_portion: Macros;
-	/** Raw weight of all ingredients. */
-	total_grams: number;
-	/** Ingredients without full nutrition data (counted as 0 where unknown). */
-	incomplete: string[];
 }
 
 /** Totals and per-portion macros for a recipe. Optional ingredients are left out. */

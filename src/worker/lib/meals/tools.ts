@@ -4,7 +4,8 @@
 import { z } from "zod";
 import { MEAL_SLOTS } from "../../../shared/meals";
 import type { FinanceTool } from "../tools";
-import { daysBetween } from "../life/dates";
+import { addDays, daysBetween, weekdayIndex } from "../life/dates";
+import { listForWeek, planView, toWeekStart, type PlanView } from "./plans";
 import { localToday } from "../life/store";
 import { rateFor, suggestTargets, type Activity } from "./energy";
 import { targetFor } from "./nutrition";
@@ -28,7 +29,7 @@ export const recipeSummary = (r: Recipe) => ({
 	incomplete_nutrition: r.macros.incomplete.length ? r.macros.incomplete : undefined,
 });
 
-export const MEAL_TOOLS = [
+export const MEAL_TOOLS_BASE = [
 	tool({
 		name: "meal_profile",
 		description:
@@ -137,3 +138,72 @@ export const MEAL_TOOLS = [
 		},
 	}),
 ];
+
+// ---------------------------------------------------------------------------
+// Weekly plan
+
+const slotOut = (s: PlanView["slots"][number]) => ({
+	date: s.date,
+	slot: s.slot,
+	kind: s.kind,
+	recipe: s.recipe_title ?? undefined,
+	recipe_id: s.recipe_id ?? undefined,
+	portions: s.portions !== 1 ? s.portions : undefined,
+	location: s.location !== "home" ? s.location : undefined,
+	kcal: s.per_portion ? Math.round(s.per_portion.kcal * s.portions) : (s.kcal_est ?? undefined),
+	protein_g: s.per_portion ? Math.round(s.per_portion.protein_g * s.portions) : undefined,
+	minutes: s.total_minutes ?? undefined,
+	note: s.note ?? undefined,
+});
+
+export const PLAN_TOOLS = [
+	tool({
+		name: "meal_plan",
+		description:
+			"A week's meal plan: every slot (breakfast, lunch, dinner, snack) with recipe, portions, kcal and protein; per-day planned totals vs targets; office-lunch days; calendar events that mean eating out or being away; rule warnings (repeats, prep time, fridge life, allergies, dislikes, recently eaten); budget and grocery list status. Use before proposing or changing a plan, and for 'what am I eating Thursday'.",
+		inputSchema: z.object({ week: date.optional().describe("Any date in the week; default the coming week on Fri-Sun, else this week") }),
+		async execute(_d, q, db) {
+			const today = await localToday(db);
+			const ws = toWeekStart(q.week ?? (weekdayIndex(today) >= 4 ? addDays(today, 7) : today));
+			const v = await planView(db, ws);
+			const list = await listForWeek(db, ws);
+			return {
+				today,
+				week_start: ws,
+				status: v.plan?.status ?? "none",
+				budget: v.budget ?? undefined,
+				days: v.days.map((d) => ({
+					date: d.date,
+					weekday: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekdayIndex(d.date)],
+					office_lunch: d.office_lunch || undefined,
+					target_kcal: d.target?.kcal,
+					target_protein_g: d.target?.protein_g,
+					planned: d.planned ? { kcal: d.planned.kcal, protein_g: d.planned.protein_g, carbs_g: d.planned.carbs_g, fat_g: d.planned.fat_g, includes_estimate: d.planned.estimated || undefined } : null,
+					meals: v.slots.filter((s) => s.date === d.date).map(slotOut),
+				})),
+				calendar: v.calendar.length ? v.calendar : undefined,
+				warnings: v.warnings.length ? v.warnings : undefined,
+				grocery_list: list ? { id: list.id, items: list.items.length, checked: list.items.filter((i) => i.checked).length, estimated_total: list.estimated_total ?? undefined } : undefined,
+			};
+		},
+	}),
+	tool({
+		name: "grocery_list",
+		description: "The grocery list for a week's confirmed plan: items with amounts, store section, pack count and estimated price where known, and which are ticked.",
+		inputSchema: z.object({ week: date.optional().describe("Any date in the week; default this week") }),
+		async execute(_d, q, db) {
+			const ws = toWeekStart(q.week ?? (await localToday(db)));
+			const list = await listForWeek(db, ws);
+			if (!list) return { week_start: ws, error: "No grocery list yet: confirm the plan first (confirm_meal_plan)." };
+			return {
+				week_start: ws,
+				status: list.status,
+				budget: list.budget ?? undefined,
+				estimated_total: list.estimated_total ?? undefined,
+				items: list.items.map((i) => ({ name: i.name, grams: i.grams_needed ?? undefined, packs: i.packs ?? undefined, section: i.section ?? undefined, price: i.est_price ?? undefined, checked: !!i.checked || undefined, note: i.note ?? undefined })),
+			};
+		},
+	}),
+];
+
+export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS];

@@ -29,6 +29,7 @@ import type {
 	HabitWithStats,
 	Occurrence,
 } from "../shared/life";
+import type { GroceryItem, GroceryList, MealProfile, NutritionTarget, PlanView, Recipe } from "../shared/meals";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, init);
@@ -130,3 +131,13 @@ export const updateCalendar = (id: string, body: { name?: string; color?: string
 export const syncCalendar = (id: string) => send<{ events: number }>("POST", `/api/calendars/${id}/sync`);
 export const deleteCalendar = (id: string) => send<unknown>("DELETE", `/api/calendars/${id}`);
 export const undoAiAction = (id: string) => send<{ ok: true }>("POST", `/api/ai-actions/${id}/undo`);
+
+// Meals
+export const getMealProfile = () =>
+	request<{ today: string; profile: MealProfile; weight: { date: string; weight_kg: number } | null; targets: { today: NutritionTarget | null; training: NutritionTarget | null }; setup_missing: string[] }>("/api/meals/profile");
+export const getMealPlan = (week?: string) => request<PlanView>(`/api/meal-plans?${qs({ week })}`);
+export const confirmMealPlan = (week: string) => send<{ plan_id: string; list_id: string }>("POST", `/api/meal-plans/confirm?${qs({ week })}`);
+export const getGroceryList = (week?: string) => request<(GroceryList & { items: GroceryItem[]; week_start: string | null }) | null>(`/api/grocery-lists?${qs({ week })}`);
+export const checkGroceryItem = (id: string, checked: boolean) => send<unknown>("PATCH", `/api/grocery-items/${id}`, { checked });
+export const listRecipes = (params: { q?: string; meal_type?: string } = {}) => request<Recipe[]>(`/api/recipes?${qs(params)}`);
+export const updateRecipe = (id: string, body: { rating?: number | null; archived?: boolean; notes?: string | null }) => send<Recipe>("PATCH", `/api/recipes/${id}`, body);

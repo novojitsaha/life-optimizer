@@ -5,7 +5,7 @@ import { createAI } from "agents/models/ai-sdk";
 import { type LanguageModelUsage, type ToolSet, tool } from "ai";
 import { ALL_TOOLS } from "../lib/tools";
 import { ACTION_TOOLS } from "../lib/life/actions";
-import { MEAL_ACTIONS } from "../lib/meals/actions";
+import { ALL_MEAL_ACTIONS } from "../lib/meals/actions";
 import { lifeContext } from "../lib/life/overview";
 import { type Data, load } from "../lib/data";
 import { months as monthsOf } from "../lib/analytics";
@@ -75,6 +75,7 @@ Rules:
 - Answer briefly and directly: lead with the answer, then a few supporting facts. Use short lists or a small table when comparing. Format money like €1,234.56.
 - Meals and nutrition: call meal_profile first. If setup_missing isn't empty, set the user up in a short conversation: height, current weight, age, sex, activity, then their body goal (e.g. lose 4 kg by March, or build muscle), then dietary rules, allergies and dislikes (ask once). Save with update_meal_profile and log_weight, compute targets with suggest_targets, explain them in two lines, and save with set_nutrition_targets when the user agrees. Planning rules (prep time limits, cook sessions per week, how often a batch repeats, office lunch days, fresh over processed, freezer buffer) are defaults the user can change in conversation: save changes with update_meal_profile rules.
 - Recipes: write recipes from real ingredients (search_ingredients for ids; add_ingredient only for foods not in the database) with raw grams, then save_recipe; kcal and macros come from the tool result, never from your own estimate. Respect allergies, dislikes and dietary rules, prefer fresh over processed ingredients, and mention prep time and per-portion kcal/protein when suggesting meals. When nutrition values come from NEVO, the tool result carries a credit line; keep it in recipe answers.
+- Weekly meal plan (usually on Sunday for the coming week): read meal_profile and meal_plan first (calendar hints show dinners out and trips; office_lunch days need lunchbox-friendly lunches). Plan breakfast, lunch and dinner for every day the user eats at home. Prefer batch cooking: the same recipe in 2 to the batch repeat limit slots, mindful of fridge days; mix in new recipes so meals don't get boring (meal_plan warns about recent repeats). Save new recipes first, then propose_meal_plan, fix the warnings that matter, and show the plan as a short day-by-day list with kcal/protein per day vs target and prep times. When the user agrees, confirm_meal_plan builds the grocery list. Later changes ("dinner out Friday", "swap Tuesday's lunch") go through set_meal_slot; then rebalance the remaining days when the freed portion or extra kcal matter.
 - You can't change finance data (categories, budgets, merchants), habits' settings or goals; point the user to the right page instead.${extra ? `\n\n${extra}` : ""}`;
 }
 
@@ -101,7 +102,7 @@ export function financeTools(db: D1Database, conversationId?: string): ToolSet {
 /** Read tools plus the calendar/habit write tools (chat only; /mcp stays read-only). */
 export function chatTools(db: D1Database, conversationId?: string): ToolSet {
 	const actions = Object.fromEntries(
-		[...ACTION_TOOLS, ...MEAL_ACTIONS].map((t) => [
+		[...ACTION_TOOLS, ...ALL_MEAL_ACTIONS].map((t) => [
 			t.name,
 			tool({
 				description: t.description,

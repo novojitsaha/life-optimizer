@@ -1,9 +1,9 @@
 // D1 access for meal planning: profile, body metrics, targets, ingredients and
 // recipes. Plans, batches, logs and the pantry live in their own modules.
-import type { Ingredient, MealRules, NutritionTargetRow } from "../../../shared/meals";
+import type { Ingredient, MealProfile, MealRules, NutritionTargetRow, Recipe, RecipeStep } from "../../../shared/meals";
 import { parseMealRules } from "../../../shared/meals";
 import { newId } from "../life/store";
-import { recipeMacros, type RecipeMacros } from "./macros";
+import { recipeMacros } from "./macros";
 
 const now = () => new Date().toISOString();
 const parseList = (json: string | null): string[] => {
@@ -84,18 +84,7 @@ export async function restoreRows(db: D1Database, s: RowSnapshot): Promise<void>
 // ---------------------------------------------------------------------------
 // Profile
 
-export interface MealProfile {
-	height_cm: number | null;
-	birth_year: number | null;
-	sex: "male" | "female" | null;
-	activity: "sedentary" | "light" | "moderate" | "active" | "very_active" | null;
-	diet: string[];
-	allergies: string[];
-	dislikes: string[];
-	rules: MealRules;
-	grocery_budget_week: number | null;
-	updated_at: string | null;
-}
+export type { MealProfile, Recipe, RecipeStep };
 
 interface ProfileRow {
 	height_cm: number | null;
@@ -311,11 +300,6 @@ export async function setIngredientUnit(db: D1Database, id: string, unit: "g" | 
 // ---------------------------------------------------------------------------
 // Recipes
 
-export interface RecipeStep {
-	text: string;
-	minutes?: number;
-}
-
 export interface RecipeRow {
 	id: string;
 	title: string;
@@ -347,42 +331,6 @@ export interface RecipeLineRow {
 	note: string | null;
 	optional: number;
 	sort_order: number;
-}
-
-export interface Recipe {
-	id: string;
-	title: string;
-	description: string | null;
-	servings: number;
-	prep_minutes: number | null;
-	cook_minutes: number | null;
-	total_minutes: number | null;
-	steps: RecipeStep[];
-	tags: string[];
-	meal_types: string[];
-	equipment: string[];
-	freezer_friendly: boolean;
-	lunchbox_friendly: boolean;
-	fridge_days: number | null;
-	source: "ai" | "user";
-	rating: number | null;
-	notes: string | null;
-	archived: boolean;
-	ingredients: {
-		ingredient_id: string;
-		name: string;
-		grams: number;
-		display_qty: string | null;
-		note: string | null;
-		optional: boolean;
-		source: Ingredient["source"];
-		processed: Ingredient["processed"];
-	}[];
-	macros: RecipeMacros;
-	/** NEVO credit when any ingredient's values come from NEVO (RIVM's terms). */
-	nutrition_source: string | null;
-	created_at: string;
-	updated_at: string;
 }
 
 export const NEVO_CREDIT = "Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven and other data sources";
