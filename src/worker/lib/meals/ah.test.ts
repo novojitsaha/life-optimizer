@@ -42,6 +42,12 @@ describe("normaliseProduct", () => {
 		expect(p).toMatchObject({ external_id: "wi200", barcode: "8710400000001", price: 6.49, pack_grams: 500, bonus_text: null, url: "https://www.ah.nl/x" });
 	});
 
+	it("reads the multi-store actor's fields", () => {
+		const p = normaliseProduct({ id: "ah-1525", query: "kipfilet", supermarket: "ah", name: "AH Kipfilet", price_eur: 5.49, unit_price_eur: 10.98, unit: "kg", unit_size: 0.5, discount: 6.99, url: "https://www.ah.nl/producten/product/wi1525" });
+		expect(p).toMatchObject({ external_id: "ah-1525", barcode: null, price: 5.49, pack_grams: 500, unit_price_text: "€ 10.98/kg", bonus_text: "Was € 6.99", url: "https://www.ah.nl/producten/product/wi1525" });
+		expect(normaliseProduct({ id: "e", name: "Eieren", price_eur: 2.5, unit: "st", unit_size: 10 })).toMatchObject({ pack_pieces: 10, bonus_text: null });
+	});
+
 	it("skips items without a name or id", () => expect(normaliseProduct({ price: 1 })).toBeNull());
 });
 
