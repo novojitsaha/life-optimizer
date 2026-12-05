@@ -279,6 +279,8 @@ export type GoalWithProgress = Goal & {
 
 export interface DayOverviewResponse {
 	date: string;
+	/** The real today, in the settings time zone. */
+	today: string;
 	weekday: string;
 	timezone: string;
 	is_today: boolean;
