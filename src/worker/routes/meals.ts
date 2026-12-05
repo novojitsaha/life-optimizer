@@ -5,7 +5,11 @@ import { z } from "zod";
 import { MEAL_SLOTS, mealRules } from "../../shared/meals";
 import { isoDate } from "../../shared/life";
 import { localToday } from "../lib/life/store";
+import { extractReceipt } from "../lib/ai";
 import { apifyConfig } from "../lib/meals/ah";
+import { addStock, locationFor, pantryStatus } from "../lib/meals/pantry";
+import { deleteReceipt, getReceipt, listReceipts, saveReceipt } from "../lib/meals/receipts";
+import { imageType, isPdf } from "./statements";
 import { dayStatus, deleteLog, draftSessions, getSession, listBatches, listSessions, logMeal, recordBatch, saveSessions } from "../lib/meals/cooking";
 import { getPlan } from "../lib/meals/plans";
 import { groceryDecorator } from "../lib/meals/grocery";
@@ -257,4 +261,96 @@ meals.post("/batches", async (c) => {
 	if (b instanceof Response) return b;
 	const r = await recordBatch(c.env.DB, b);
 	return "error" in r ? c.json({ error: r.error }, 400) : c.json(r);
+});
+
+// --- Pantry and receipts ----------------------------------------------------
+
+meals.get("/pantry", async (c) => {
+	const today = await localToday(c.env.DB);
+	return c.json({ today, ...(await pantryStatus(c.env.DB, today, (await getProfile(c.env.DB)).rules)) });
+});
+
+meals.post("/pantry", async (c) => {
+	const b = await body(
+		c,
+		z.object({ ingredient_id: z.string().min(1), quantity: z.number().min(0.01).max(100000), unit: z.enum(["g", "ml", "piece"]).optional(), location: z.enum(["pantry", "fridge", "freezer"]).optional(), use_by: isoDate.nullish() }),
+	);
+	if (b instanceof Response) return b;
+	const ing = await c.env.DB.prepare("SELECT id, name, unit, food_group FROM ingredients WHERE id = ?").bind(b.ingredient_id).first<{ id: string; name: string; unit: "g" | "ml" | "piece"; food_group: string | null }>();
+	if (!ing) return c.json({ error: "No such ingredient." }, 400);
+	const [id] = await addStock(c.env.DB, [{ ingredient_id: ing.id, name: ing.name, quantity: b.quantity, unit: b.unit ?? ing.unit, location: b.location ?? locationFor(`${ing.food_group ?? ""} ${ing.name}`), use_by: b.use_by ?? null, source: "user" }]);
+	return c.json({ id });
+});
+
+meals.patch("/pantry/:id", async (c) => {
+	const b = await body(c, z.object({ quantity: z.number().min(0).max(100000).optional(), location: z.enum(["pantry", "fridge", "freezer"]).optional(), use_by: isoDate.nullish() }));
+	if (b instanceof Response) return b;
+	const id = c.req.param("id");
+	if (b.quantity === 0) {
+		const r = await c.env.DB.prepare("DELETE FROM pantry_items WHERE id = ?").bind(id).run();
+		return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
+	}
+	const set: string[] = [];
+	const binds: unknown[] = [];
+	for (const [k, v] of Object.entries(b)) {
+		if (v === undefined) continue;
+		set.push(`${k} = ?`);
+		binds.push(v);
+	}
+	if (!set.length) return c.json({ ok: true });
+	const r = await c.env.DB.prepare(`UPDATE pantry_items SET ${set.join(", ")}, updated_at = ? WHERE id = ?`).bind(...binds, new Date().toISOString(), id).run();
+	return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
+});
+
+meals.delete("/pantry/:id", async (c) => {
+	const r = await c.env.DB.prepare("DELETE FROM pantry_items WHERE id = ?").bind(c.req.param("id")).run();
+	return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
+});
+
+meals.get("/receipts", async (c) => c.json(await listReceipts(c.env.DB, 30)));
+
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+
+/** Upload a receipt (photo as JPEG/PNG, or the AH app's PDF): read it, stock the pantry, tick the list, link the payment. */
+meals.post("/receipts", async (c) => {
+	const form = await c.req.formData().catch(() => null);
+	const file = form?.get("file");
+	if (!(file instanceof File) || !file.size) return c.json({ error: "Attach the receipt photo or PDF as 'file'." }, 400);
+	if (file.size > MAX_RECEIPT_BYTES) return c.json({ error: "The file is too large (max 10 MB)." }, 413);
+	const bytes = await file.arrayBuffer();
+	const img = imageType(new Uint8Array(bytes, 0, Math.min(8, bytes.byteLength)));
+	const pdf = !img && isPdf(bytes);
+	if (!img && !pdf) return c.json({ error: "Upload a JPEG or PNG photo, or a PDF." }, 415);
+	const id = crypto.randomUUID();
+	const key = `receipts/${id}.${img === "image/png" ? "png" : img ? "jpg" : "pdf"}`;
+	await c.env.STATEMENTS.put(key, bytes, { httpMetadata: { contentType: img ?? "application/pdf" } });
+	const ctx = { ai: c.env.AI, db: c.env.DB };
+	try {
+		let input: Parameters<typeof extractReceipt>[1];
+		if (img) input = { image: bytes, mime: img };
+		else {
+			const md = await c.env.AI.toMarkdown({ name: file.name || "receipt.pdf", blob: new Blob([bytes], { type: "application/pdf" }) });
+			if (md.format === "error" || md.data.replace(/\s+/g, "").length < 40) return c.json({ error: "This PDF has no readable text; upload a photo of the receipt instead." }, 422);
+			input = { text: md.data };
+		}
+		const x = await extractReceipt(ctx, input).catch(() => extractReceipt(ctx, input, 2));
+		if (!x.lines.length) return c.json({ error: "No products found on this receipt." }, 422);
+		return c.json(await saveReceipt(c.env.DB, x, { today: await localToday(c.env.DB), r2_key: key }));
+	} catch (e) {
+		await c.env.STATEMENTS.delete(key);
+		console.error("receipt", e);
+		return c.json({ error: `Couldn't read the receipt: ${(e as Error).message}` }, 502);
+	}
+});
+
+meals.get("/receipts/:id", async (c) => {
+	const r = await getReceipt(c.env.DB, c.req.param("id"));
+	return r ? c.json(r) : c.json({ error: "Not found." }, 404);
+});
+
+meals.delete("/receipts/:id", async (c) => {
+	const r = await getReceipt(c.env.DB, c.req.param("id"));
+	if (!r || !(await deleteReceipt(c.env.DB, r.id))) return c.json({ error: "Not found." }, 404);
+	if (r.r2_key) await c.env.STATEMENTS.delete(r.r2_key);
+	return c.json({ ok: true });
 });

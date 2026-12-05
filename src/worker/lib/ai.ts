@@ -296,3 +296,73 @@ export async function extractHighlights(ctx: AiContext, existing: { id: number; 
 		update: (parsed.update ?? []).filter((n) => ok(n.kind) && n.text?.trim() && Number.isInteger(n.id)).map((n) => ({ ...n, text: n.text.trim().slice(0, 300) })),
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Grocery receipts (meals)
+// ---------------------------------------------------------------------------
+
+const RECEIPT_PROMPT = `You read a supermarket receipt (usually Albert Heijn, in Dutch) and return JSON that matches the schema.
+
+- store: the shop's name as printed ("Albert Heijn").
+- purchased_at: the purchase date as YYYY-MM-DD; null if not shown.
+- total: the amount paid (TOTAAL / Te betalen) as a number with a dot decimal separator.
+- lines: every product bought, in order, once each. name: the product name as printed (keep it, even abbreviated, e.g. "AH KIPFILET"). quantity: the number of items (the "2 x" or the count column; 1 if not shown). price: the line total in euros, after any discount shown directly under the line. weight_grams: the weight when the line is sold by weight ("0,512 kg" is 512), else null.
+- Do NOT include subtotals, discounts summaries ("BONUS", "UW VOORDEEL", "KORTING" lines), deposits totals, payment lines, VAT (BTW) tables, loyalty points or the total as lines. A per-line bonus discount printed under a product lowers that product's price.`;
+
+const RECEIPT_JSON_SCHEMA = {
+	type: "object",
+	additionalProperties: false,
+	required: ["store", "purchased_at", "total", "lines"],
+	properties: {
+		store: { type: ["string", "null"] },
+		purchased_at: { type: ["string", "null"] },
+		total: { type: ["number", "null"] },
+		lines: {
+			type: "array",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["name", "quantity", "price", "weight_grams"],
+				properties: { name: { type: "string" }, quantity: { type: "number" }, price: { type: ["number", "null"] }, weight_grams: { type: ["number", "null"] } },
+			},
+		},
+	},
+} as const;
+
+export interface ReceiptExtraction {
+	store: string | null;
+	purchased_at: string | null;
+	total: number | null;
+	lines: { name: string; quantity: number; price: number | null; weight_grams: number | null }[];
+}
+
+/** Read a receipt from its text (PDF receipt) or a photo. */
+export async function extractReceipt(ctx: AiContext, input: { text: string } | { image: ArrayBuffer; mime: string }, attempt = 1): Promise<ReceiptExtraction> {
+	const content: string | ContentPart[] =
+		"text" in input
+			? `Receipt text:\n\n${input.text.slice(0, 30_000)}`
+			: [
+					{ type: "text", text: "Receipt photo:" },
+					{ type: "image_url", image_url: { url: `data:${input.mime};base64,${toBase64(input.image)}` } },
+				];
+	const raw = await run(
+		ctx,
+		"extraction",
+		"receipt",
+		[
+			{ role: "system", content: RECEIPT_PROMPT },
+			{ role: "user", content },
+		],
+		{ effort: attempt > 1 ? "high" : "low", maxTokens: 12_000, schema: { name: "receipt", schema: RECEIPT_JSON_SCHEMA } },
+	);
+	const v = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) as ReceiptExtraction;
+	if (!Array.isArray(v.lines)) throw new Error("Receipt has no lines.");
+	return {
+		store: typeof v.store === "string" ? v.store : null,
+		purchased_at: typeof v.purchased_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.purchased_at) ? v.purchased_at : null,
+		total: typeof v.total === "number" ? v.total : null,
+		lines: v.lines
+			.filter((l) => typeof l?.name === "string" && l.name.trim())
+			.map((l) => ({ name: l.name.trim(), quantity: typeof l.quantity === "number" && l.quantity > 0 ? l.quantity : 1, price: typeof l.price === "number" ? l.price : null, weight_grams: typeof l.weight_grams === "number" && l.weight_grams > 0 ? l.weight_grams : null })),
+	};
+}

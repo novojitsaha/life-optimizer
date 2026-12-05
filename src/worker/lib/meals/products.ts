@@ -140,12 +140,15 @@ export interface MatchIngredient {
  * the product name; the other words add to the score.
  */
 export function nameScore(ing: MatchIngredient, productName: string): number {
-	const p = tokens(productName).join(" ");
+	const words = tokens(productName);
+	const p = words.join(" ");
+	// Long words match inside compounds ("kip" in "kipfilet"); short ones only at a word start ("ei" in "eieren", not "romeinse").
+	const has = (w: string) => (w.length <= 3 ? words.some((x) => x.startsWith(w)) : p.includes(w));
 	const fit = (name: string | null) => {
 		const [head, ...rest] = name ? tokens(name) : [];
 		if (!head) return 0;
-		const found = rest.filter((w) => p.includes(w)).length;
-		if (!p.includes(head)) return rest.length ? (0.3 * found) / rest.length : 0;
+		const found = rest.filter(has).length;
+		if (!has(head)) return rest.length ? (0.3 * found) / rest.length : 0;
 		return 0.7 + 0.3 * (rest.length ? found / rest.length : 1);
 	};
 	return Math.max(fit(ing.name_nl), fit(ing.name) * 0.9);

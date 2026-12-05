@@ -8,6 +8,7 @@ import { createEvent, listOccurrences } from "../life/events";
 import { getSettings, newId } from "../life/store";
 import { endTime, batchItems, planSessions, sessionNotes, type BusyBlock, type CookSessionDraft } from "./cook";
 import { ZERO, addMacros, roundMacros, scaleMacros } from "./macros";
+import { consume, recipeNeeds, restock, takenFrom } from "./pantry";
 import { dayTotals, remaining, targetFor } from "./nutrition";
 import { calendarHints, weekDates } from "./planner";
 import { getPlan, planRecipes, sortSlots, toWeekStart } from "./plans";
@@ -119,7 +120,10 @@ const FREEZER_DAYS = 90;
  * meals of that recipe from the cook date on are pointed at the batches,
  * earliest meals to the fridge.
  */
-export async function recordBatch(db: D1Database, q: RecordBatchInput): Promise<{ batches: Batch[]; linked_slots: number; session_id: string | null } | { error: string }> {
+export async function recordBatch(
+	db: D1Database,
+	q: RecordBatchInput,
+): Promise<{ batches: Batch[]; linked_slots: number; session_id: string | null; pantry_before: Record<string, unknown>[]; missing: { ingredient_id: string; grams: number }[] } | { error: string }> {
 	const recipe = await getRecipe(db, q.recipe_id);
 	if (!recipe) return { error: "No such recipe." };
 	const profile = await getProfile(db);
@@ -169,7 +173,9 @@ export async function recordBatch(db: D1Database, q: RecordBatchInput): Promise<
 	}
 	if (session) stmts.push(db.prepare("UPDATE cook_sessions SET status = 'done', updated_at = ? WHERE id = ?").bind(now(), session.id));
 	await db.batch(stmts);
-	return { batches, linked_slots: linked, session_id: session?.id ?? null };
+	// The ingredients came out of the pantry.
+	const used = await consume(db, await recipeNeeds(db, recipe.id, portions));
+	return { batches, linked_slots: linked, session_id: session?.id ?? null, pantry_before: used.before, missing: used.missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -208,7 +214,7 @@ async function batchFor(db: D1Database, recipeId: string, date: string): Promise
  * eating from a batch takes portions out of it. One log per meal (snacks add
  * up): logging again replaces the earlier log and gives its portions back.
  */
-export async function logMeal(db: D1Database, q: LogInput): Promise<{ log: MealLog; replaced: MealLog | null } | { error: string }> {
+export async function logMeal(db: D1Database, q: LogInput): Promise<{ log: MealLog; replaced: MealLog | null; pantry_before: Record<string, unknown>[] } | { error: string }> {
 	const status = q.status ?? "eaten";
 	const planned = q.description || q.macros ? null : await plannedSlot(db, q.date, q.slot);
 	const replaced = q.slot === "snack" ? null : await db.prepare("SELECT * FROM meal_logs WHERE date = ? AND slot = ?").bind(q.date, q.slot).first<MealLog>();
@@ -257,12 +263,22 @@ export async function logMeal(db: D1Database, q: LogInput): Promise<{ log: MealL
 		fiber_g: status === "eaten" ? (m?.fiber_g ?? null) : null,
 		accuracy,
 		source: q.source ?? "user",
+		pantry_used: null,
 	};
+	// A meal cooked fresh (not from a box) takes its ingredients from the pantry.
+	let pantryBefore: Record<string, unknown>[] = [];
+	if (status === "eaten" && !log.batch_id && recipeId && !q.macros) {
+		const needs = await recipeNeeds(db, recipeId, portions);
+		const used = await consume(db, needs);
+		pantryBefore = used.before;
+		log.pantry_used = JSON.stringify(takenFrom(needs, used.missing));
+	}
 	const cols = Object.keys(log) as (keyof MealLog)[];
 	stmts.push(db.prepare(`INSERT INTO meal_logs (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).bind(...cols.map((c) => log[c])));
 	if (log.batch_id) stmts.push(db.prepare("UPDATE batches SET portions_left = max(0, portions_left - ?), updated_at = ? WHERE id = ?").bind(portions, now(), log.batch_id));
 	await db.batch(stmts);
-	return { log, replaced };
+	if (replaced?.pantry_used) await restock(db, JSON.parse(replaced.pantry_used) as { ingredient_id: string; grams: number }[]);
+	return { log, replaced, pantry_before: pantryBefore };
 }
 
 /** Remove a log and give its portions back to the batch. */
@@ -272,6 +288,7 @@ export async function deleteLog(db: D1Database, id: string): Promise<boolean> {
 	const stmts = [db.prepare("DELETE FROM meal_logs WHERE id = ?").bind(id)];
 	if (l.batch_id && l.status === "eaten") stmts.push(db.prepare("UPDATE batches SET portions_left = portions_left + ?, updated_at = ? WHERE id = ?").bind(l.portions, now(), l.batch_id));
 	await db.batch(stmts);
+	if (l.pantry_used) await restock(db, JSON.parse(l.pantry_used) as { ingredient_id: string; grams: number }[]);
 	return true;
 }
 

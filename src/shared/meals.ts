@@ -67,6 +67,8 @@ export interface MealLog {
 	fiber_g: number | null;
 	accuracy: "computed" | "estimate" | "user";
 	source: "user" | "ai";
+	/** JSON [{ ingredient_id, grams }] taken from the pantry, for meals cooked fresh. */
+	pantry_used?: string | null;
 }
 
 /**
@@ -348,4 +350,62 @@ export interface DayStatus {
 	projected: Macros;
 	slots: DaySlot[];
 	cook_sessions: CookSession[];
+}
+
+// ---------------------------------------------------------------------------
+// Pantry and receipts
+
+export interface PantryItem {
+	id: string;
+	ingredient_id: string | null;
+	product_id: string | null;
+	name: string;
+	quantity: number;
+	unit: "g" | "ml" | "piece";
+	location: "pantry" | "fridge" | "freezer";
+	use_by: string | null;
+	source: "list" | "receipt" | "user" | "ai";
+}
+
+export interface Forecast {
+	ingredient_id: string;
+	name: string;
+	have_grams: number;
+	need_grams: number;
+	/** First planned day the stock doesn't cover, or null when it lasts the week. */
+	runs_out_on: string | null;
+	/** Earliest use-by of the stock. */
+	use_by: string | null;
+}
+
+export interface PantryStatus {
+	items: PantryItem[];
+	forecast: Forecast[];
+	expiring: PantryItem[];
+	freezer: { portions: number; target: number; short_by: number; boxes: { title: string; portions_left: number; use_by: string | null }[] };
+}
+
+export interface ReceiptLine {
+	name: string;
+	quantity: number;
+	price: number | null;
+	weight_grams: number | null;
+	product_id: string | null;
+	ingredient_id: string | null;
+	ingredient_name: string | null;
+	/** What went into the pantry for this line. */
+	pantry_id: string | null;
+	added: { quantity: number; unit: "g" | "ml" | "piece" } | null;
+}
+
+export interface Receipt {
+	id: string;
+	store: "ah";
+	purchased_at: string;
+	total: number | null;
+	lines: ReceiptLine[];
+	transaction_id: string | null;
+	grocery_list_id: string | null;
+	r2_key: string | null;
+	created_at: string;
 }

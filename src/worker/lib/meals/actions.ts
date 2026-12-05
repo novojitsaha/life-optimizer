@@ -8,6 +8,7 @@ import { addDays } from "../life/dates";
 import { createGoal, localToday } from "../life/store";
 import { groceryDecorator } from "./grocery";
 import { getProduct, linkProduct, searchLive } from "./products";
+import { addStock, locationFor } from "./pantry";
 import { dayStatus, draftSessions, listSessions, logMeal, recordBatch, saveSessions } from "./cooking";
 import { productSummary } from "./tools";
 import { confirmPlan, getGroceryList, getPlan, planView, savePlan, setSlot, toWeekStart, type SlotInput } from "./plans";
@@ -498,13 +499,17 @@ export const COOK_ACTIONS = [
 			const sessions = await ctx.db.prepare("SELECT * FROM cook_sessions WHERE date = ?").bind(cookedOn).all<Record<string, unknown>>();
 			const r = await recordBatch(ctx.db, { recipe_id: recipe.id, cooked_on: cookedOn, portions: q.portions, freeze: q.freeze, cooked_grams: q.cooked_grams, notes: q.notes });
 			if ("error" in r) return { ok: false, error: r.error };
-			const before = snap({ restore: [{ table: "meal_slots", rows: slotRows }, { table: "cook_sessions", rows: sessions.results }], remove: [{ table: "batches", ids: r.batches.map((b) => b.id) }] });
+			const before = snap({
+				restore: [{ table: "meal_slots", rows: slotRows }, { table: "cook_sessions", rows: sessions.results }, { table: "pantry_items", rows: r.pantry_before }],
+				remove: [{ table: "batches", ids: r.batches.map((b) => b.id) }],
+			});
 			const parts = r.batches.map((b) => `${b.portions} in the ${b.storage} (use by ${b.use_by})`);
 			const gpp = r.batches[0]?.grams_per_portion;
 			return done(ctx, "record_batch", `Cooked ${recipe.title}: ${parts.join(", ")}${gpp ? `, ${gpp} g per box` : ""}`, before, {
 				per_portion: recipe.macros.per_portion,
 				grams_per_portion: gpp ?? undefined,
 				planned_meals_linked: r.linked_slots,
+				not_in_pantry: r.missing.length ? r.missing : undefined,
 			});
 		},
 	}),
@@ -530,7 +535,10 @@ export const COOK_ACTIONS = [
 			const res = await logMeal(ctx.db, { date: d, slot: q.slot, status: q.status, portions: q.portions, description: q.description, recipe_id: recipe?.id, macros: q.macros, source: "ai" });
 			if ("error" in res) return { ok: false, error: res.error };
 			if (res.log.batch_id && !batchIds.includes(res.log.batch_id)) batchIds.push(res.log.batch_id);
-			const before = snap({ restore: [{ table: "meal_logs", rows: prior }, { table: "batches", rows: await batchRowsBefore(ctx.db, batchIds, res.log, prior) }], remove: [{ table: "meal_logs", ids: [res.log.id] }] });
+			const before = snap({
+				restore: [{ table: "meal_logs", rows: prior }, { table: "batches", rows: await batchRowsBefore(ctx.db, batchIds, res.log, prior) }, { table: "pantry_items", rows: res.pantry_before }],
+				remove: [{ table: "meal_logs", ids: [res.log.id] }],
+			});
 			const day = await dayStatus(ctx.db, d);
 			const what = res.log.status === "skipped" ? "skipped" : `${res.log.description ?? (res.log.recipe_id ? (await getRecipe(ctx.db, res.log.recipe_id))?.title : "meal")}${res.log.kcal != null ? `, ${Math.round(res.log.kcal)} kcal` : ""}`;
 			return done(ctx, "log_meal", `${d} ${q.slot}: ${what}`, before, {
@@ -579,6 +587,61 @@ export const COOK_ACTIONS = [
 	}),
 ];
 
+const unit = z.enum(["g", "ml", "piece"]);
+const place = z.enum(["pantry", "fridge", "freezer"]);
+
+export const PANTRY_ACTIONS = [
+	action({
+		name: "update_pantry",
+		description:
+			"Change what's at home: add bought or found items, set a quantity (\"I have 3 eggs left\"), or remove something used up or thrown away. Quantities are in the unit given (g, ml or pieces). Cooking and logging planned meals already take ingredients out, and receipts add them, so use this for the rest.",
+		inputSchema: z.object({
+			changes: z
+				.array(
+					z.object({
+						ingredient: z.string().min(1).describe("Ingredient id or name"),
+						action: z.enum(["add", "set", "remove"]),
+						quantity: z.number().min(0).max(100000).optional().describe("Needed for add and set"),
+						unit: unit.optional().describe("Default the ingredient's unit"),
+						location: place.optional().describe("Default fridge for fresh food, else pantry"),
+						use_by: date.optional(),
+					}),
+				)
+				.min(1)
+				.max(40),
+		}),
+		async execute(q, ctx) {
+			const done_: string[] = [];
+			const errors: string[] = [];
+			const touched = new Set<string>();
+			const created: string[] = [];
+			const resolved: { ing: Awaited<ReturnType<typeof findIngredient>>; c: (typeof q.changes)[number] }[] = [];
+			for (const c of q.changes) {
+				const ing = await findIngredient(ctx.db, c.ingredient);
+				if (!ing) errors.push(`No ingredient "${c.ingredient}" (add it with add_ingredient first).`);
+				else if (c.action !== "remove" && c.quantity == null) errors.push(`${ing.name}: give a quantity.`);
+				else resolved.push({ ing, c });
+			}
+			if (!resolved.length) return { ok: false, error: errors.join(" ") };
+			const before = await selectRows(ctx.db, "pantry_items", "ingredient_id", resolved.map((r) => r.ing!.id));
+			for (const { ing, c } of resolved) {
+				const i = ing!;
+				const u = c.unit ?? i.unit;
+				const loc = c.location ?? locationFor([i.food_group, i.name].filter(Boolean).join(" "));
+				touched.add(i.id);
+				if (c.action === "remove" || c.action === "set") await ctx.db.prepare("DELETE FROM pantry_items WHERE ingredient_id = ?").bind(i.id).run();
+				if (c.action !== "remove" && c.quantity) {
+					created.push(...(await addStock(ctx.db, [{ ingredient_id: i.id, name: i.name, quantity: c.quantity, unit: u, location: loc, use_by: c.use_by ?? null, source: "ai" }])));
+				}
+				done_.push(c.action === "remove" ? `removed ${i.name}` : `${i.name} ${c.action === "add" ? "+" : "="}${c.quantity} ${u === "piece" ? "pcs" : u}`);
+			}
+			const oldIds = new Set(before.map((b) => String(b.id)));
+			const res = await done(ctx, "update_pantry", `Pantry: ${done_.join(", ")}`, snap({ restore: [{ table: "pantry_items", rows: before }], remove: [{ table: "pantry_items", ids: created.filter((id) => !oldIds.has(id)) }] }));
+			return errors.length ? { ...res, warnings: errors } : res;
+		},
+	}),
+];
+
 /** Batch rows as they were before a log: the replaced logs' portions are given back, the new one's taken. */
 async function batchRowsBefore(db: D1Database, ids: string[], log: { batch_id: string | null; portions: number; status: string }, prior: Record<string, unknown>[]) {
 	const rows = await selectRows(db, "batches", "id", ids);
@@ -590,4 +653,4 @@ async function batchRowsBefore(db: D1Database, ids: string[], log: { batch_id: s
 	});
 }
 
-export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS, ...PRODUCT_ACTIONS, ...COOK_ACTIONS];
+export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS, ...PRODUCT_ACTIONS, ...COOK_ACTIONS, ...PANTRY_ACTIONS];

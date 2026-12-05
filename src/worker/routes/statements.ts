@@ -140,13 +140,13 @@ statements.delete("/:id", async (c) => {
 	return c.json({ deleted_transactions: deleted.meta.changes ?? 0 });
 });
 
-function isPdf(buf: ArrayBuffer): boolean {
+export function isPdf(buf: ArrayBuffer): boolean {
 	// "%PDF-" magic bytes, allowing for a little leading junk as PDF readers do.
 	const head = new TextDecoder("latin1").decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)));
 	return head.includes("%PDF-");
 }
 
-function imageType(b: Uint8Array): "image/jpeg" | "image/png" | null {
+export function imageType(b: Uint8Array): "image/jpeg" | "image/png" | null {
 	if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
 	if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
 	return null;

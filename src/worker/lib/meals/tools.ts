@@ -11,6 +11,8 @@ import { rateFor, suggestTargets, type Activity } from "./energy";
 import { targetFor } from "./nutrition";
 import { importState, searchProducts, type Product } from "./products";
 import { dayStatus, listBatches, listSessions } from "./cooking";
+import { pantryStatus } from "./pantry";
+import { grocerySpend, listReceipts } from "./receipts";
 import { NEVO_CREDIT, bodyMetrics, findRecipe, getProfile, latestWeight, listTargets, searchIngredients, searchRecipes, setupGaps, type Recipe } from "./store";
 
 const tool = <S extends z.ZodObject>(t: FinanceTool<S>) => ({ cache: false, lazyData: true, ...t });
@@ -265,4 +267,28 @@ export const COOK_TOOLS = [
 	}),
 ];
 
-export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS, ...COOK_TOOLS];
+export const PANTRY_TOOLS = [
+	tool({
+		name: "pantry",
+		description:
+			"What's at home (pantry, fridge, freezer) with quantities and use-by dates; what runs out before the planned meals this week (and on which day); what expires within two days; cooked boxes in the freezer vs the freezer buffer target; recent receipts; and grocery spend this week vs the weekly budget. Use before planning (use up what's there, especially what expires), for 'what do I have', and when the user asks what to buy.",
+		inputSchema: z.object({}),
+		async execute(_d, _q, db) {
+			const today = await localToday(db);
+			const profile = await getProfile(db);
+			const ws = toWeekStart(today);
+			const [st, receipts, spend] = await Promise.all([pantryStatus(db, today, profile.rules), listReceipts(db, 3), grocerySpend(db, ws, addDays(ws, 6))]);
+			return {
+				today,
+				items: st.items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, location: i.location, use_by: i.use_by ?? undefined })),
+				runs_out: st.forecast.filter((f) => f.runs_out_on),
+				expiring: st.expiring.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, use_by: i.use_by })),
+				freezer: st.freezer,
+				recent_receipts: receipts.map((r) => ({ date: r.purchased_at, total: r.total, lines: r.lines.length, unmatched: r.lines.filter((l) => !l.ingredient_id).map((l) => l.name), bank_transaction_linked: !!r.transaction_id })),
+				grocery_spend_this_week: { ...spend, budget: profile.grocery_budget_week ?? undefined },
+			};
+		},
+	}),
+];
+
+export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS, ...COOK_TOOLS, ...PANTRY_TOOLS];
