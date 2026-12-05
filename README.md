@@ -119,7 +119,7 @@ Every Workers AI call (statement reading, categorization, chat, highlights, mont
 
 The tools run fixed queries; the model never writes SQL. Check them locally with `node scripts/mcp-check.mjs` while `npm run dev` runs.
 
-**Access.** `/mcp` is on finance.novojitsaha.com, so the Cloudflare Access application protects it like the rest of the app: a browser session works, an AI client without one gets the Access login page. To connect an external client (Claude, ChatGPT, an IDE) later, choose one of:
+**Access.** `/mcp` is on life.novojitsaha.com, so the Cloudflare Access application protects it like the rest of the app: a browser session works, an AI client without one gets the Access login page. To connect an external client (Claude, ChatGPT, an IDE) later, choose one of:
 
 - **Cloudflare Access as the OAuth server (recommended):** Cloudflare Access can secure MCP servers for remote clients, so the client signs in with your identity provider through Access. Check the current Zero Trust docs for MCP server applications when setting this up; it should need no code change.
 - **Service token:** for a client that can send custom headers, create an Access service token and add a Service Auth policy; the client sends `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
