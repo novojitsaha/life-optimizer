@@ -1,0 +1,137 @@
+// Meal planning: row types and schemas shared by the Worker (API, AI tools)
+// and the React app. Quantities are grams; ingredient macros are per 100 g.
+import { z } from "zod";
+
+export const MEAL_SLOTS = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type MealSlot = (typeof MEAL_SLOTS)[number];
+
+/** Energy and macros. kcal in kcal, the rest in grams. */
+export interface Macros {
+	kcal: number;
+	protein_g: number;
+	carbs_g: number;
+	fat_g: number;
+	fiber_g: number;
+}
+
+export interface NutritionTarget {
+	kcal: number;
+	protein_g: number;
+	carbs_g: number;
+	fat_g: number;
+	fiber_g: number | null;
+}
+
+export interface NutritionTargetRow extends NutritionTarget {
+	id: number;
+	valid_from: string;
+	day_type: "default" | "training";
+	reasoning: string | null;
+	source: "user" | "ai";
+}
+
+export interface Ingredient {
+	id: string;
+	name: string;
+	name_nl: string | null;
+	source: "nevo" | "off" | "user" | "ai";
+	source_ref: string | null;
+	source_version: string | null;
+	food_group: string | null;
+	processed: 0 | 1 | null;
+	kcal_100g: number | null;
+	protein_100g: number | null;
+	carbs_100g: number | null;
+	fat_100g: number | null;
+	fiber_100g: number | null;
+	sugar_100g: number | null;
+	unit: "g" | "ml" | "piece";
+	grams_per_unit: number | null;
+}
+
+/** A meal as logged: one row of meal_logs. */
+export interface MealLog {
+	id: string;
+	date: string;
+	slot: MealSlot;
+	status: "eaten" | "skipped";
+	slot_id: string | null;
+	batch_id: string | null;
+	recipe_id: string | null;
+	description: string | null;
+	portions: number;
+	kcal: number | null;
+	protein_g: number | null;
+	carbs_g: number | null;
+	fat_g: number | null;
+	fiber_g: number | null;
+	accuracy: "computed" | "estimate" | "user";
+	source: "user" | "ai";
+}
+
+/**
+ * Soft planning rules the agent reads and edits in chat. Every field has a
+ * default so nothing is hard-coded elsewhere; the profile stores only what
+ * differs.
+ */
+export const mealRules = z.object({
+	/** Longest hands-on + cooking time for a batch recipe. */
+	batch_max_minutes: z.number().int().min(5).max(480).default(60),
+	/** Longest time for a meal made fresh on the day. */
+	quick_max_minutes: z.number().int().min(1).max(240).default(20),
+	/** Cook sessions the planner aims for; it may pick more or fewer per week. */
+	cook_sessions_per_week: z.number().int().min(0).max(14).default(2),
+	/** How many times one batch may appear in a week. */
+	batch_repeat_max: z.number().int().min(1).max(14).default(4),
+	/** Days of a cooked batch in the fridge before it should be eaten or frozen. */
+	fridge_days_max: z.number().int().min(1).max(7).default(4),
+	/** Weekdays (0 = Monday) when lunch is eaten at the office and must travel. */
+	office_lunch_days: z.array(z.number().int().min(0).max(6)).default([]),
+	/** Prefer fresh, whole ingredients over processed ones. */
+	prefer_fresh: z.boolean().default(true),
+	/** Frozen portions to keep as an emergency buffer. */
+	freezer_buffer_portions: z.number().int().min(0).max(30).default(4),
+	/** Days without a repeat before a recipe is suggested again (favourites excepted). */
+	recipe_repeat_days: z.number().int().min(0).max(90).default(14),
+	/** Anything else the agent should keep in mind, in your words. */
+	notes: z.array(z.string().max(300)).max(30).default([]),
+});
+export type MealRules = z.infer<typeof mealRules>;
+
+/** Rules from the stored JSON, with defaults for anything missing or invalid. */
+export function parseMealRules(json: string | null | undefined): MealRules {
+	let raw: unknown = {};
+	try {
+		raw = json ? JSON.parse(json) : {};
+	} catch {
+		raw = {};
+	}
+	const parsed = mealRules.safeParse(raw);
+	if (parsed.success) return parsed.data;
+	// Keep the valid fields, default the rest.
+	const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+	const out: Record<string, unknown> = {};
+	for (const [k, schema] of Object.entries(mealRules.shape)) {
+		const r = (schema as z.ZodType).safeParse(obj[k]);
+		if (r.success) out[k] = r.data;
+	}
+	return mealRules.parse(out);
+}
+
+// ---------------------------------------------------------------------------
+// Nutrition goals
+
+export const nutritionRule = z.object({
+	/**
+	 * days_on_target: days with kcal within the tolerance of the target and
+	 *   protein at least the target minus the tolerance.
+	 * logged_days: days with at least one meal logged.
+	 * avg_*: daily average over days with meals logged.
+	 */
+	measure: z.enum(["days_on_target", "logged_days", "avg_kcal", "avg_protein", "avg_carbs", "avg_fat"]),
+	/** 'week': each week is judged on its own. 'goal_period': since start_date. */
+	per: z.enum(["week", "goal_period"]).default("week"),
+	/** Share of the target that still counts as on target, for days_on_target. */
+	tolerance: z.number().min(0).max(0.5).default(0.1),
+});
+export type NutritionRule = z.infer<typeof nutritionRule>;
