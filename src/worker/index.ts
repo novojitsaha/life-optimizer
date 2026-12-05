@@ -1,3 +1,5 @@
+import { apifyConfig } from "./lib/meals/ah";
+import { catalogueTick } from "./lib/meals/products";
 import { Hono } from "hono";
 import { insights } from "./routes/insights";
 import { statements } from "./routes/statements";
@@ -20,7 +22,7 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 // merchant, recurring, budget or flag changes) bumps data_version, which
 // invalidates cached tool results. Chat, memory, digest and life routes
 // (calendar, habits, goals: their tools are never cached) don't.
-const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items)\b/;
+const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items|products)\b/;
 app.use("/api/*", async (c, next) => {
 	await next();
 	if (c.req.method !== "GET" && c.res.status < 400 && !NOT_DATA.test(c.req.path)) {
@@ -50,8 +52,11 @@ export default {
 		// /agents/chat-agent/<conversation id>: the chat's WebSocket and HTTP endpoints.
 		return (await routeAgentRequest(request, env)) ?? app.fetch(request, env, ctx);
 	},
-	// Cron trigger (wrangler.jsonc): re-import Google calendars every 30 minutes.
+	// Cron trigger (wrangler.jsonc): re-import Google calendars every 30 minutes,
+	// and keep the Albert Heijn catalogue current.
 	async scheduled(_controller, env, ctx) {
 		ctx.waitUntil(syncAll(env.DB));
+		// Weekly Albert Heijn catalogue import (meals): starts Friday–Sunday, collected on a later tick.
+		ctx.waitUntil(catalogueTick(env.DB, apifyConfig(env)).catch((e) => console.error("AH catalogue", e)));
 	},
 } satisfies ExportedHandler<Env>;

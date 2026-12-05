@@ -5,7 +5,9 @@ import { z } from "zod";
 import { MEAL_SLOTS, mealRules } from "../../shared/meals";
 import { isoDate } from "../../shared/life";
 import { localToday } from "../lib/life/store";
+import { apifyConfig } from "../lib/meals/ah";
 import { groceryDecorator } from "../lib/meals/grocery";
+import { collectImport, importState, searchLive, searchProducts, startImport } from "../lib/meals/products";
 import { targetFor } from "../lib/meals/nutrition";
 import { confirmPlan, listForWeek, planView, setSlot, toWeekStart } from "../lib/meals/plans";
 import { addBodyMetric, bodyMetrics, getProfile, getRecipe, latestWeight, listTargets, searchIngredients, searchRecipes, setTarget, setupGaps, updateProfile, updateRecipe } from "../lib/meals/store";
@@ -149,7 +151,7 @@ meals.put("/meal-plans/slots", async (c) => {
 
 meals.post("/meal-plans/confirm", async (c) => {
 	const ws = await weekOf(c);
-	const r = await confirmPlan(c.env.DB, ws, await groceryDecorator(c.env.DB));
+	const r = await confirmPlan(c.env.DB, ws, await groceryDecorator(c.env.DB, apifyConfig(c.env)));
 	return r ? c.json(r) : c.json({ error: "No plan for that week." }, 404);
 });
 
@@ -160,4 +162,30 @@ meals.patch("/grocery-items/:id", async (c) => {
 	if (b instanceof Response) return b;
 	const r = await c.env.DB.prepare("UPDATE grocery_items SET checked = ? WHERE id = ?").bind(b.checked ? 1 : 0, c.req.param("id")).run();
 	return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
+});
+
+// --- Albert Heijn catalogue -------------------------------------------------
+
+meals.get("/products", async (c) => {
+	const q = c.req.query("q") ?? "";
+	const [products, state] = await Promise.all([searchProducts(c.env.DB, q, 25), importState(c.env.DB)]);
+	return c.json({ products, import: state, live: !!apifyConfig(c.env) });
+});
+
+/** Live AH search through Apify; results are stored in the catalogue. */
+meals.post("/products/search", async (c) => {
+	const cfg = apifyConfig(c.env);
+	if (!cfg) return c.json({ error: "Set the APIFY_TOKEN secret first." }, 400);
+	const b = await body(c, z.object({ q: z.string().min(2).max(80) }));
+	if (b instanceof Response) return b;
+	return c.json({ products: await searchLive(c.env.DB, cfg, b.q, 10) });
+});
+
+/** Start the catalogue import now, or collect a finished one (the cron does both weekly). */
+meals.post("/products/import", async (c) => {
+	const cfg = apifyConfig(c.env);
+	if (!cfg) return c.json({ error: "Set the APIFY_TOKEN secret first." }, 400);
+	const s = await importState(c.env.DB);
+	if (s?.status === "running") return c.json(await collectImport(c.env.DB, cfg, s));
+	return c.json(await startImport(c.env.DB, cfg));
 });

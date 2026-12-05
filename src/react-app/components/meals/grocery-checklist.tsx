@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 type List = GroceryList & { items: GroceryItem[] };
 
 const amount = (i: GroceryItem) => {
-	if (i.packs && i.product_id) return `${i.packs} × pack`;
+	if (i.packs && i.product_id) return i.packs === 1 ? "1 pack" : `${i.packs} packs`;
 	if (i.packs) return `${i.packs} pcs`;
 	if (i.grams_needed == null) return "";
 	return i.grams_needed >= 1000 ? `${(i.grams_needed / 1000).toFixed(1)} kg` : `${i.grams_needed} g`;

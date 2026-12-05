@@ -7,6 +7,8 @@ import { action, recordAction, type ActionContext, type ActionResult } from "../
 import { addDays } from "../life/dates";
 import { localToday } from "../life/store";
 import { groceryDecorator } from "./grocery";
+import { getProduct, linkProduct, searchLive } from "./products";
+import { productSummary } from "./tools";
 import { confirmPlan, getGroceryList, getPlan, planView, savePlan, setSlot, toWeekStart, type SlotInput } from "./plans";
 import { toGrams } from "./macros";
 import {
@@ -384,14 +386,14 @@ export const PLAN_ACTIONS = [
 	}),
 	action({
 		name: "confirm_meal_plan",
-		description: "Confirm the week's plan when the user agrees to it. Builds the grocery list (amounts for all planned portions minus what's in the pantry). Re-run after changes to refresh the list.",
+		description: "Confirm the week's plan when the user agrees to it. Builds the grocery list (amounts for all planned portions minus what's in the pantry) with Albert Heijn products, pack counts and estimated prices where the catalogue has a match. Re-run after changes to refresh the list.",
 		inputSchema: z.object({ week: date.describe("Any date in the week") }),
 		async execute(q, ctx) {
 			const ws = toWeekStart(q.week);
 			const before = await planSnapshot(ctx.db, ws);
 			if (!before.restore.length) return { ok: false, error: `No plan for the week of ${ws}.` };
 			const hadList = before.restore.some((r) => r.table === "grocery_lists" && r.rows.length);
-			const res = await confirmPlan(ctx.db, ws, await groceryDecorator(ctx.db));
+			const res = await confirmPlan(ctx.db, ws, await groceryDecorator(ctx.db, ctx.apify));
 			if (!res) return { ok: false, error: `No plan for the week of ${ws}.` };
 			if (!hadList) before.remove.push({ table: "grocery_lists", ids: [res.list_id] });
 			const list = await getGroceryList(ctx.db, res.list_id);
@@ -404,4 +406,36 @@ export const PLAN_ACTIONS = [
 	}),
 ];
 
-export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS];
+export const PRODUCT_ACTIONS = [
+	action({
+		name: "find_ah_products",
+		description:
+			"Search the live Albert Heijn site (through Apify; takes up to a minute) and add the results to the catalogue, with Open Food Facts macros for packaged products. Use when search_products finds nothing that fits. Dutch queries work best.",
+		inputSchema: z.object({ query: z.string().min(2).max(80), max: z.number().int().min(1).max(20).optional() }),
+		async execute(q, ctx) {
+			if (!ctx.apify) return { ok: false, error: "Albert Heijn search isn't set up (APIFY_TOKEN secret missing)." };
+			try {
+				const found = await searchLive(ctx.db, ctx.apify, q.query, q.max ?? 10);
+				return { ok: true, products: found.map(productSummary) };
+			} catch (e) {
+				return { ok: false, error: `Albert Heijn search failed: ${(e as Error).message}` };
+			}
+		},
+	}),
+	action({
+		name: "link_product",
+		description:
+			"Use one Albert Heijn product for an ingredient on future grocery lists (e.g. the user prefers 'AH Kipfilet 500 g' for chicken breast). Re-run confirm_meal_plan to refresh this week's list.",
+		inputSchema: z.object({ ingredient: z.string().min(1).describe("Ingredient id or name"), product_id: z.string().min(1) }),
+		async execute(q, ctx) {
+			const [ing, product] = await Promise.all([findIngredient(ctx.db, q.ingredient), getProduct(ctx.db, q.product_id)]);
+			if (!ing) return { ok: false, error: `No ingredient "${q.ingredient}".` };
+			if (!product) return { ok: false, error: "No such product; use an id from search_products." };
+			const { results } = await ctx.db.prepare("SELECT * FROM products WHERE ingredient_id = ? OR id = ?").bind(ing.id, product.id).all<Record<string, unknown>>();
+			await linkProduct(ctx.db, ing.id, product.id);
+			return done(ctx, "link_product", `${ing.name} → ${product.name}${product.pack_text ? ` (${product.pack_text})` : ""}`, snap({ restore: [{ table: "products", rows: results }], remove: [] }));
+		},
+	}),
+];
+
+export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS, ...PRODUCT_ACTIONS];

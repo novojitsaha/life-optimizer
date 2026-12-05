@@ -33,6 +33,7 @@ export const UNDO_TABLES = {
 	pantry_items: "id",
 	grocery_lists: "id",
 	grocery_items: "id",
+	products: "id",
 	events: "id",
 } as const;
 export type UndoTable = keyof typeof UNDO_TABLES;

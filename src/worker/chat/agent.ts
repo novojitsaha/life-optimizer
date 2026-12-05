@@ -2,6 +2,7 @@
 // Agents SDK, AIChatAgent). Messages are stored in the object's SQLite and
 // streamed to the browser over a WebSocket; the conversations table in D1
 // lists them. The model answers by calling the read-only finance tools.
+import { apifyConfig } from "../lib/meals/ah";
 import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
 import { convertToModelMessages, pruneMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { load } from "../lib/data";
@@ -82,7 +83,7 @@ export class ChatAgent extends AIChatAgent<Env> {
 				toolCalls: "before-last-4-messages",
 				reasoning: "before-last-message",
 			}),
-			tools: chatTools(db, this.name),
+			tools: chatTools(db, this.name, apifyConfig(this.env)),
 			stopWhen: stepCountIs(MAX_STEPS),
 			abortSignal,
 			onStepFinish: ({ usage }) => recordStep(db, CHAT_MODEL, usage, { conversationId: this.name, messageId: lastUser?.id }),
