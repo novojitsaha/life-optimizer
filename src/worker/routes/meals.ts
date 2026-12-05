@@ -7,6 +7,8 @@ import { isoDate } from "../../shared/life";
 import { localToday } from "../lib/life/store";
 import { extractReceipt } from "../lib/ai";
 import { apifyConfig } from "../lib/meals/ah";
+import { mealBrief, scheduleGroceryRun, weeklyReview } from "../lib/meals/review";
+import { load, type Data } from "../lib/data";
 import { addStock, locationFor, pantryStatus } from "../lib/meals/pantry";
 import { deleteReceipt, getReceipt, listReceipts, saveReceipt } from "../lib/meals/receipts";
 import { imageType, isPdf } from "./statements";
@@ -158,7 +160,9 @@ meals.put("/meal-plans/slots", async (c) => {
 meals.post("/meal-plans/confirm", async (c) => {
 	const ws = await weekOf(c);
 	const r = await confirmPlan(c.env.DB, ws, await groceryDecorator(c.env.DB, apifyConfig(c.env)));
-	return r ? c.json(r) : c.json({ error: "No plan for that week." }, 404);
+	if (!r) return c.json({ error: "No plan for that week." }, 404);
+	const run = await scheduleGroceryRun(c.env.DB, ws, await localToday(c.env.DB));
+	return c.json({ ...r, grocery_run: run.date });
 });
 
 meals.get("/grocery-lists", async (c) => c.json(await listForWeek(c.env.DB, await weekOf(c))));
@@ -203,7 +207,17 @@ const dateParam = async (c: Context<Env>) => {
 	return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : await localToday(c.env.DB);
 };
 
-meals.get("/meals/day", async (c) => c.json(await dayStatus(c.env.DB, await dateParam(c))));
+meals.get("/meals/day", async (c) => {
+	const d = await dateParam(c);
+	const [day, brief] = await Promise.all([dayStatus(c.env.DB, d), mealBrief(c.env.DB, d)]);
+	return c.json({ ...day, brief });
+});
+
+/** The week's review: eating vs targets, eating out, groceries vs budget, waste. */
+meals.get("/meals/review", async (c) => {
+	let p: Promise<Data> | null = null;
+	return c.json(await weeklyReview(c.env.DB, await weekOf(c), await localToday(c.env.DB), () => (p ??= load(c.env.DB))));
+});
 
 /** One-tap log: a planned meal eaten or skipped (or an off-plan one with macros). */
 meals.post("/meal-logs", async (c) => {

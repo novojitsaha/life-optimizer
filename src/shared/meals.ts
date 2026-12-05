@@ -95,6 +95,12 @@ export const mealRules = z.object({
 	freezer_buffer_portions: z.number().int().min(0).max(30).default(4),
 	/** Days without a repeat before a recipe is suggested again (favourites excepted). */
 	recipe_repeat_days: z.number().int().min(0).max(90).default(14),
+	/** Weekday (0 = Monday) of the weekly grocery run; it goes in the calendar when the plan is confirmed. */
+	grocery_day: z.number().int().min(0).max(6).default(6),
+	/** Local start time of the grocery run, HH:MM. */
+	grocery_time: z.string().regex(/^\d{2}:\d{2}$/).default("11:00"),
+	/** Minutes the grocery run takes. */
+	grocery_minutes: z.number().int().min(10).max(240).default(45),
 	/** Anything else the agent should keep in mind, in your words. */
 	notes: z.array(z.string().max(300)).max(30).default([]),
 });
@@ -239,6 +245,8 @@ export interface MealPlan {
 	created_by: "user" | "ai";
 	confirmed_at: string | null;
 	closed_at: string | null;
+	/** The weekly grocery run in the calendar. */
+	grocery_event_id?: string | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -350,6 +358,8 @@ export interface DayStatus {
 	projected: Macros;
 	slots: DaySlot[];
 	cook_sessions: CookSession[];
+	/** Reminders for the day: cook session, defrosting for tomorrow, food to use up. */
+	brief?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -408,4 +418,28 @@ export interface Receipt {
 	grocery_list_id: string | null;
 	r2_key: string | null;
 	created_at: string;
+}
+
+export interface WeeklyReview {
+	week_start: string;
+	week_end: string;
+	days: { date: string; logged: number; kcal: number; protein_g: number; target_kcal: number | null; target_protein_g: number | null; on_target: boolean | null }[];
+	summary: {
+		days_logged: number;
+		days_on_target: number;
+		avg_kcal: number | null;
+		avg_protein_g: number | null;
+		target_kcal: number | null;
+		target_protein_g: number | null;
+		planned_meals: number;
+		eaten_as_planned: number;
+		skipped: number;
+		off_plan: { date: string; slot: string; description: string | null; kcal: number | null }[];
+	};
+	eating_out: { restaurants: number; restaurant_spend: number; delivery_orders: number; delivery_spend: number; examples: string[] };
+	groceries: { spend: number; from_receipts: number; bank_only: number; budget: number | null; over_by: number | null };
+	wasted_boxes: { title: string; portions: number; use_by: string }[];
+	recipes_to_rate: { id: string; title: string }[];
+	weight: { start: number | null; end: number | null; change: number | null };
+	nutrition_goals: { title: string; value: number | null; target: number | null; unit: string | null }[];
 }

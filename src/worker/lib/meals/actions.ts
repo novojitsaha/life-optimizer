@@ -8,6 +8,7 @@ import { addDays } from "../life/dates";
 import { createGoal, localToday } from "../life/store";
 import { groceryDecorator } from "./grocery";
 import { getProduct, linkProduct, searchLive } from "./products";
+import { scheduleGroceryRun } from "./review";
 import { addStock, locationFor } from "./pantry";
 import { dayStatus, draftSessions, listSessions, logMeal, recordBatch, saveSessions } from "./cooking";
 import { productSummary } from "./tools";
@@ -388,7 +389,7 @@ export const PLAN_ACTIONS = [
 	}),
 	action({
 		name: "confirm_meal_plan",
-		description: "Confirm the week's plan when the user agrees to it. Builds the grocery list (amounts for all planned portions minus what's in the pantry) with Albert Heijn products, pack counts and estimated prices where the catalogue has a match. Re-run after changes to refresh the list.",
+		description: "Confirm the week's plan when the user agrees to it. Builds the grocery list (amounts for all planned portions minus what's in the pantry) with Albert Heijn products, pack counts and estimated prices where the catalogue has a match, and puts the grocery run in the calendar (grocery_day rule). Re-run after changes to refresh the list.",
 		inputSchema: z.object({ week: date.describe("Any date in the week") }),
 		async execute(q, ctx) {
 			const ws = toWeekStart(q.week);
@@ -398,11 +399,16 @@ export const PLAN_ACTIONS = [
 			const res = await confirmPlan(ctx.db, ws, await groceryDecorator(ctx.db, ctx.apify));
 			if (!res) return { ok: false, error: `No plan for the week of ${ws}.` };
 			if (!hadList) before.remove.push({ table: "grocery_lists", ids: [res.list_id] });
+			const oldRun = (await getPlan(ctx.db, ws))?.plan.grocery_event_id;
+			if (oldRun) before.restore.unshift({ table: "events", rows: await selectRows(ctx.db, "events", "id", [oldRun]) });
+			const run = await scheduleGroceryRun(ctx.db, ws, await localToday(ctx.db));
+			if (run.event_id) before.remove.push({ table: "events", ids: [run.event_id] });
 			const list = await getGroceryList(ctx.db, res.list_id);
 			return done(ctx, "confirm_meal_plan", `Confirmed the plan for the week of ${ws}; grocery list has ${list?.items.length ?? 0} items`, before, {
 				list_id: res.list_id,
 				estimated_total: list?.estimated_total ?? undefined,
 				budget: list?.budget ?? undefined,
+				grocery_run: run.date ? `${run.date} (in the calendar)` : undefined,
 			});
 		},
 	}),
