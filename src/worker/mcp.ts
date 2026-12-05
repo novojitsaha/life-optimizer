@@ -31,7 +31,7 @@ export function handleMcp(request: Request, env: Env, ctx: ExecutionContext): Pr
 	const host = new URL(request.url).hostname;
 	const handler = createMcpHandler(() => buildServer(env.DB), {
 		route: "/mcp",
-		allowedHostnames: [host === "localhost" || host === "127.0.0.1" ? host : "finance.novojitsaha.com"],
+		allowedHostnames: [host === "localhost" || host === "127.0.0.1" ? host : "life.novojitsaha.com"],
 	});
 	return handler(request, env, ctx);
 }
