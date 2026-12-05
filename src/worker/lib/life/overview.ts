@@ -1,5 +1,6 @@
 // One day at a glance (events, habits, goals): used by GET /api/today, the
 // day_overview AI tool, the chat's starting context and, later, the morning brief.
+import { targetFor } from "../meals/nutrition";
 import type { DayOverviewResponse, Occurrence } from "../../../shared/life";
 import type { Data } from "../data";
 import { addDays, utcToWall } from "./dates";
@@ -62,6 +63,16 @@ export async function lifeContext(db: D1Database, getData: () => Promise<Data>):
 	const parts = [`Today is ${o.weekday} ${o.date} (time zone ${o.timezone}).`];
 	if (active.length) parts.push(`Active goals:\n${active.map((g) => `- ${goalLine(g)}`).join("\n")}`);
 	if (o.habits.length) parts.push(`Today's habits:\n${o.habits.map((h) => `- ${habitLine(h)}`).join("\n")}`);
+	const meals = await mealLine(db, o.date).catch(() => null);
+	if (meals) parts.push(meals);
 	parts.push(o.events.length ? `Today's calendar:\n${o.events.map((e) => `- ${fmtTime(e, o.timezone)} ${e.title}${e.location ? ` @ ${e.location}` : ""}`).join("\n")}` : "Nothing on the calendar today.");
 	return parts.join("\n\n");
+}
+
+/** One line on nutrition targets for the chat's context, or a nudge when meal setup hasn't started. */
+async function mealLine(db: D1Database, date: string): Promise<string> {
+	const { results } = await db.prepare("SELECT valid_from, day_type, kcal, protein_g, carbs_g, fat_g, fiber_g FROM nutrition_targets").all<Parameters<typeof targetFor>[1][number]>();
+	const t = targetFor(date, results);
+	if (!t) return "Meals: not set up yet (no nutrition targets). If the user asks about meals or food, start the setup.";
+	return `Nutrition targets today: ${t.kcal} kcal, ${t.protein_g} g protein, ${t.carbs_g} g carbs, ${t.fat_g} g fat.`;
 }

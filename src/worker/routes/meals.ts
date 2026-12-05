@@ -1,0 +1,117 @@
+// Meal planning API: profile and rules, weigh-ins, targets, ingredients and
+// recipes. Plans, grocery lists, batches and the meal log come in later routes.
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { MEAL_SLOTS, mealRules } from "../../shared/meals";
+import { isoDate } from "../../shared/life";
+import { localToday } from "../lib/life/store";
+import { targetFor } from "../lib/meals/nutrition";
+import { addBodyMetric, bodyMetrics, getProfile, getRecipe, latestWeight, listTargets, searchIngredients, searchRecipes, setTarget, setupGaps, updateProfile, updateRecipe } from "../lib/meals/store";
+
+type Env = { Bindings: Cloudflare.Env };
+export const meals = new Hono<Env>();
+
+async function body<S extends z.ZodType>(c: Context<Env>, schema: S): Promise<z.infer<S> | Response> {
+	const raw = await c.req.json().catch(() => null);
+	const r = schema.safeParse(raw);
+	if (!r.success) return c.json({ error: r.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ") }, 400);
+	return r.data;
+}
+
+const list = z.array(z.string().trim().min(1).max(80)).max(40);
+const profilePatch = z
+	.object({
+		height_cm: z.number().min(100).max(250).nullable(),
+		birth_year: z.number().int().min(1920).max(2015).nullable(),
+		sex: z.enum(["male", "female"]).nullable(),
+		activity: z.enum(["sedentary", "light", "moderate", "active", "very_active"]).nullable(),
+		diet: list,
+		allergies: list,
+		dislikes: list,
+		grocery_budget_week: z.number().min(0).max(1000).nullable(),
+		rules: mealRules.partial(),
+	})
+	.partial();
+
+meals.get("/meals/profile", async (c) => {
+	const db = c.env.DB;
+	const today = await localToday(db);
+	const [profile, weight, targets] = await Promise.all([getProfile(db), latestWeight(db), listTargets(db)]);
+	return c.json({
+		today,
+		profile,
+		weight,
+		targets: { today: targetFor(today, targets), training: targets.some((t) => t.day_type === "training") ? targetFor(today, targets, "training") : null, all: targets },
+		setup_missing: setupGaps(profile, weight?.weight_kg ?? null),
+	});
+});
+
+meals.patch("/meals/profile", async (c) => {
+	const b = await body(c, profilePatch);
+	if (b instanceof Response) return b;
+	return c.json(await updateProfile(c.env.DB, b));
+});
+
+meals.get("/meals/weights", async (c) => c.json(await bodyMetrics(c.env.DB, c.req.query("from"))));
+
+meals.post("/meals/weights", async (c) => {
+	const b = await body(c, z.object({ date: isoDate.optional(), weight_kg: z.number().min(30).max(250), body_fat_pct: z.number().min(3).max(60).nullish(), waist_cm: z.number().min(40).max(200).nullish(), note: z.string().max(200).nullish() }));
+	if (b instanceof Response) return b;
+	const id = await addBodyMetric(c.env.DB, { date: b.date ?? (await localToday(c.env.DB)), weight_kg: b.weight_kg, body_fat_pct: b.body_fat_pct ?? null, waist_cm: b.waist_cm ?? null, note: b.note ?? null, source: "user" });
+	return c.json({ id }, 201);
+});
+
+meals.delete("/meals/weights/:id", async (c) => {
+	await c.env.DB.prepare("DELETE FROM body_metrics WHERE id = ?").bind(Number(c.req.param("id"))).run();
+	return c.json({ ok: true });
+});
+
+meals.post("/meals/targets", async (c) => {
+	const b = await body(
+		c,
+		z.object({
+			valid_from: isoDate.optional(),
+			day_type: z.enum(["default", "training"]).default("default"),
+			kcal: z.number().min(1000).max(6000),
+			protein_g: z.number().min(20).max(400),
+			carbs_g: z.number().min(0).max(900),
+			fat_g: z.number().min(10).max(300),
+			fiber_g: z.number().min(0).max(100).nullish(),
+			reasoning: z.string().max(400).nullish(),
+		}),
+	);
+	if (b instanceof Response) return b;
+	const { id } = await setTarget(c.env.DB, { ...b, valid_from: b.valid_from ?? (await localToday(c.env.DB)), fiber_g: b.fiber_g ?? null, reasoning: b.reasoning ?? null, source: "user" });
+	return c.json({ id }, 201);
+});
+
+meals.get("/ingredients", async (c) => {
+	const q = c.req.query("q") ?? "";
+	return c.json(q.trim().length < 2 ? [] : await searchIngredients(c.env.DB, q, Math.min(Number(c.req.query("limit") ?? 20) || 20, 50)));
+});
+
+meals.get("/recipes", async (c) => {
+	const mt = c.req.query("meal_type");
+	const max = Number(c.req.query("max_minutes"));
+	return c.json(
+		await searchRecipes(c.env.DB, {
+			query: c.req.query("q") || undefined,
+			meal_type: mt && (MEAL_SLOTS as readonly string[]).includes(mt) ? mt : undefined,
+			max_minutes: Number.isFinite(max) && max > 0 ? max : undefined,
+			include_archived: c.req.query("archived") === "1",
+			limit: 200,
+		}),
+	);
+});
+
+meals.get("/recipes/:id", async (c) => {
+	const r = await getRecipe(c.env.DB, c.req.param("id"));
+	return r ? c.json(r) : c.json({ error: "Not found." }, 404);
+});
+
+meals.patch("/recipes/:id", async (c) => {
+	const b = await body(c, z.object({ rating: z.number().int().min(1).max(5).nullable(), notes: z.string().max(500).nullable(), archived: z.boolean(), title: z.string().trim().min(1).max(120) }).partial());
+	if (b instanceof Response) return b;
+	const ok = await updateRecipe(c.env.DB, c.req.param("id"), b);
+	return ok ? c.json(await getRecipe(c.env.DB, c.req.param("id"))) : c.json({ error: "Not found." }, 404);
+});

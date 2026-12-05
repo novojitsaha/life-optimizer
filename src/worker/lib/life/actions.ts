@@ -1,4 +1,5 @@
-// Tools that let the chat change the calendar and tick habits. Chat only (the
+// Tools that let the chat change the calendar and tick habits (meal tools are
+// in ../meals/actions.ts and share the undo log). Chat only (the
 // /mcp server stays read-only). Every change is stored in ai_actions with the
 // state before it, and the chat shows it as a card with an Undo button.
 import { z } from "zod";
@@ -7,40 +8,16 @@ import { AREAS } from "../../../shared/life";
 import { addDays, utcToWall } from "./dates";
 import { EventError, createEvent, deleteEvent, getEvent, restoreEvents, snapshotEvents, updateEvent, type EventSnapshot } from "./events";
 import { describeRRule } from "./recurrence";
-import { clearHabitLog, findHabit, getHabitLog, getSettings, localToday, newId, setHabitLog } from "./store";
+import { action, recordAction, type ActionResult } from "../ai-actions";
+import { restoreRows, type RowSnapshot } from "../meals/store";
+import { clearHabitLog, findHabit, getHabitLog, getSettings, localToday, setHabitLog } from "./store";
+
+export type { ActionResult };
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const scope = z.enum(["this", "following", "all"]).describe("For repeating events: just this occurrence, this and all later ones, or the whole series");
 
-interface ActionContext {
-	db: D1Database;
-	conversationId?: string;
-}
-
-export interface ActionResult {
-	ok: boolean;
-	action_id?: string;
-	summary?: string;
-	error?: string;
-	[k: string]: unknown;
-}
-
-interface ActionTool<S extends z.ZodObject = z.ZodObject> {
-	name: string;
-	description: string;
-	inputSchema: S;
-	execute(input: z.infer<S>, ctx: ActionContext): Promise<ActionResult>;
-}
-const action = <S extends z.ZodObject>(t: ActionTool<S>) => t;
-
-async function record(ctx: ActionContext, tool: string, summary: string, before: unknown, created: string[] = []): Promise<string> {
-	const id = newId();
-	await ctx.db
-		.prepare("INSERT INTO ai_actions (id, conversation_id, tool, summary, before, created) VALUES (?, ?, ?, ?, ?, ?)")
-		.bind(id, ctx.conversationId ?? null, tool, summary, JSON.stringify(before), JSON.stringify(created))
-		.run();
-	return id;
-}
+const record = recordAction;
 
 const when = (e: { all_day: number | boolean; start: string; end: string }, tz: string) => {
 	if (e.all_day) {
@@ -171,7 +148,9 @@ export async function undoAction(db: D1Database, id: string): Promise<string | n
 	if (!a) return "Not found.";
 	if (a.undone_at) return "Already undone.";
 	const before = JSON.parse(a.before);
-	if (a.tool === "log_habit") {
+	if ((before as RowSnapshot).kind === "rows") {
+		await restoreRows(db, before as RowSnapshot);
+	} else if (a.tool === "log_habit") {
 		const b = before as { habit_id: string; date: string; log: HabitLog | null };
 		if (b.log) await setHabitLog(db, { id: b.habit_id, target_count: b.log.count }, b.date, b.log);
 		else await clearHabitLog(db, b.habit_id, b.date);

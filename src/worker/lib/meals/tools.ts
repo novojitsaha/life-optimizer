@@ -1,0 +1,139 @@
+// Read-only meal tools for the AI (chat and /mcp): profile and targets,
+// ingredient and recipe search. Never cached: meal data changes without a
+// data_version bump.
+import { z } from "zod";
+import { MEAL_SLOTS } from "../../../shared/meals";
+import type { FinanceTool } from "../tools";
+import { daysBetween } from "../life/dates";
+import { localToday } from "../life/store";
+import { rateFor, suggestTargets, type Activity } from "./energy";
+import { targetFor } from "./nutrition";
+import { NEVO_CREDIT, bodyMetrics, findRecipe, getProfile, latestWeight, listTargets, searchIngredients, searchRecipes, setupGaps, type Recipe } from "./store";
+
+const tool = <S extends z.ZodObject>(t: FinanceTool<S>) => ({ cache: false, lazyData: true, ...t });
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** A recipe in short form, for lists. */
+export const recipeSummary = (r: Recipe) => ({
+	id: r.id,
+	title: r.title,
+	servings: r.servings,
+	minutes: r.total_minutes ?? undefined,
+	meal_types: r.meal_types,
+	tags: r.tags.length ? r.tags : undefined,
+	per_portion: r.macros.per_portion,
+	freezer_friendly: r.freezer_friendly || undefined,
+	lunchbox_friendly: r.lunchbox_friendly || undefined,
+	rating: r.rating ?? undefined,
+	incomplete_nutrition: r.macros.incomplete.length ? r.macros.incomplete : undefined,
+});
+
+export const MEAL_TOOLS = [
+	tool({
+		name: "meal_profile",
+		description:
+			"The user's meal setup: height, age, sex, activity, latest weight, dietary rules, allergies, dislikes, planning rules (prep time limits, cook sessions per week, batch repeat limit, office lunch days, fresh over processed, freezer buffer), weekly grocery budget, and the current daily nutrition targets. Also lists what setup is still missing. Call before planning meals or setting targets.",
+		inputSchema: z.object({}),
+		async execute(_d, _q, db) {
+			const today = await localToday(db);
+			const [profile, weight, targets, metrics] = await Promise.all([getProfile(db), latestWeight(db), listTargets(db), bodyMetrics(db)]);
+			const age = profile.birth_year ? Number(today.slice(0, 4)) - profile.birth_year : null;
+			const current = targetFor(today, targets);
+			const training = targets.some((t) => t.day_type === "training") ? targetFor(today, targets, "training") : null;
+			const reasoning = targets.filter((t) => t.valid_from <= today && t.day_type === "default").at(-1)?.reasoning;
+			return {
+				today,
+				profile: { ...profile, age, updated_at: undefined },
+				weight: weight ?? undefined,
+				weight_history: metrics.filter((m) => m.weight_kg != null).slice(-8).map((m) => ({ date: m.date, kg: m.weight_kg })),
+				targets: current ? { ...current, training_day: training ?? undefined, reasoning: reasoning ?? undefined } : null,
+				setup_missing: setupGaps(profile, weight?.weight_kg ?? null),
+			};
+		},
+	}),
+	tool({
+		name: "suggest_targets",
+		description:
+			"Calculate daily calories, protein, carbs, fat and fibre from the profile (height, age, sex, activity), the latest weight and the goal. Give either rate_kg_per_week (negative = lose) or target_weight_kg with target_date. Returns the numbers and the reasoning; it does not save them. Explain them briefly, then save with set_nutrition_targets once the user agrees.",
+		inputSchema: z.object({
+			rate_kg_per_week: z.number().min(-1.5).max(1).optional().describe("Planned change per week, e.g. -0.5 to lose half a kilo a week, 0.25 to gain"),
+			target_weight_kg: z.number().min(30).max(250).optional(),
+			target_date: date.optional().describe("When to reach target_weight_kg"),
+			training_extra_kcal: z.number().min(0).max(1500).optional().describe("Extra kcal on training days (added as carbs)"),
+			protein_g_per_kg: z.number().min(0.8).max(3).optional(),
+			weight_kg: z.number().min(30).max(250).optional().describe("Override the latest logged weight"),
+		}),
+		async execute(_d, q, db) {
+			const today = await localToday(db);
+			const [p, w] = await Promise.all([getProfile(db), latestWeight(db)]);
+			const weight = q.weight_kg ?? w?.weight_kg ?? null;
+			const missing = setupGaps(p, weight).filter((g) => !g.startsWith("dietary"));
+			if (missing.length) return { error: `Need ${missing.join(", ")} first (update_meal_profile, log_weight).` };
+			let rate = q.rate_kg_per_week ?? 0;
+			if (q.rate_kg_per_week === undefined && q.target_weight_kg && q.target_date) rate = rateFor(weight!, q.target_weight_kg, daysBetween(today, q.target_date));
+			const s = suggestTargets({
+				weight_kg: weight!,
+				height_cm: p.height_cm!,
+				age: Number(today.slice(0, 4)) - p.birth_year!,
+				sex: p.sex!,
+				activity: p.activity as Activity,
+				rate_kg_per_week: rate,
+				training_extra_kcal: q.training_extra_kcal,
+				protein_g_per_kg: q.protein_g_per_kg,
+			});
+			const weeksTo = q.target_weight_kg && s.rate_kg_per_week ? Math.round(Math.abs((q.target_weight_kg - weight!) / s.rate_kg_per_week)) : undefined;
+			return { weight_kg: weight, requested_rate_kg_per_week: rate, ...s, weeks_to_target: weeksTo };
+		},
+	}),
+	tool({
+		name: "search_ingredients",
+		description:
+			"Find ingredients in the food database (NEVO, the Dutch food composition table, plus foods added by the user or you) by English or Dutch name. Returns ids with kcal and macros per 100 g and whether the food is processed. Use the ids in save_recipe. Prefer raw/fresh entries ('Chicken breast raw', 'Broccoli raw') for recipes weighed raw.",
+		inputSchema: z.object({ query: z.string().min(2).describe("e.g. 'chicken breast raw', 'kipfilet', 'brown rice'"), limit: z.number().int().min(1).max(25).optional() }),
+		async execute(_d, q, db) {
+			const found = await searchIngredients(db, q.query, q.limit ?? 8);
+			return {
+				query: q.query,
+				ingredients: found.map((i) => ({
+					id: i.id,
+					name: i.name,
+					name_nl: i.name_nl ?? undefined,
+					source: i.source,
+					processed: i.processed === null ? undefined : !!i.processed,
+					per_100g: { kcal: i.kcal_100g, protein_g: i.protein_100g, carbs_g: i.carbs_100g, fat_g: i.fat_100g, fiber_g: i.fiber_100g },
+					unit: i.unit !== "g" ? i.unit : undefined,
+					grams_per_unit: i.grams_per_unit ?? undefined,
+				})),
+				note: found.length ? (found.some((i) => i.source === "nevo") ? NEVO_CREDIT : undefined) : "No match. Try a simpler or Dutch name, or add the food with add_ingredient.",
+			};
+		},
+	}),
+	tool({
+		name: "search_recipes",
+		description:
+			"Saved recipes with kcal and macros per portion (computed from the ingredients), servings, total minutes, meal types, tags, rating, and whether they freeze or travel well. Filter by text, meal type, max minutes, tags.",
+		inputSchema: z.object({
+			query: z.string().optional(),
+			meal_type: z.enum(MEAL_SLOTS).optional(),
+			max_minutes: z.number().int().min(1).optional(),
+			tags: z.array(z.string()).optional(),
+			freezer_friendly: z.boolean().optional(),
+			lunchbox_friendly: z.boolean().optional(),
+			include_archived: z.boolean().optional(),
+		}),
+		async execute(_d, q, db) {
+			const list = await searchRecipes(db, { ...q, limit: 40 });
+			return { count: list.length, recipes: list.map(recipeSummary) };
+		},
+	}),
+	tool({
+		name: "get_recipe",
+		description: "One recipe in full: ingredients with grams, steps, times, servings, and kcal/macros in total and per portion.",
+		inputSchema: z.object({ recipe: z.string().describe("Recipe id or title (fuzzy)") }),
+		async execute(_d, q, db) {
+			const r = await findRecipe(db, q.recipe);
+			if (!r) return { error: `No recipe matches "${q.recipe}".` };
+			return { ...r, created_at: undefined, updated_at: undefined };
+		},
+	}),
+];

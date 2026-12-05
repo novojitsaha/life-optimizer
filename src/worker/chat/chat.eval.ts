@@ -50,6 +50,10 @@ const QUESTIONS: [string, Truth][] = [
 	["Which habits did I miss this week?", async () => ({ numbers: [], tools: ["habit_status", "habit_history", "day_overview"] })],
 	["How is my restaurant spending goal going?", async (t) => ({ numbers: [(await t("goal_status", { goal: "Restaurants" })).goals[0].current], tools: ["goal_status"] })],
 	["When is my dentist appointment?", async () => ({ numbers: [], tools: ["get_agenda", "day_overview"] })],
+	// Meals (seed: profile, targets and two recipes).
+	["What's my daily calorie target?", async (t) => ({ numbers: [(await t("meal_profile", {})).targets.kcal], tools: ["meal_profile"] })],
+	["How much protein is in one portion of the chicken rice bowls?", async (t) => ({ numbers: [(await t("get_recipe", { recipe: "chicken rice" })).macros.per_portion.protein_g], tools: ["get_recipe", "search_recipes"] })],
+	["Which of my recipes work for an office lunch?", async () => ({ numbers: [], tools: ["search_recipes", "meal_profile"] })],
 ];
 
 /** Does the text contain the amount, in any common format (1,234.56 / 1234.56 / 1.234,56 / 1234.6)? */
