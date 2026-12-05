@@ -9,7 +9,7 @@ import { listForWeek, planView, toWeekStart, type PlanView } from "./plans";
 import { localToday } from "../life/store";
 import { rateFor, suggestTargets, type Activity } from "./energy";
 import { targetFor } from "./nutrition";
-import { importState, searchProducts, type Product } from "./products";
+import { refreshState, searchProducts, type Product } from "./products";
 import { dayStatus, listBatches, listSessions } from "./cooking";
 import { pantryStatus } from "./pantry";
 import { mealBrief, weeklyReview } from "./review";
@@ -229,17 +229,17 @@ export const PRODUCT_TOOLS = [
 	tool({
 		name: "search_products",
 		description:
-			"Search the stored Albert Heijn catalogue (Dutch product names work best: 'kipfilet', 'broccoli', 'volle yoghurt'). Returns pack size, price, bonus offers, aisle, and which ingredient a product is linked to. Also says when the catalogue was last imported. Use find_ah_products to search the live AH site when nothing fits.",
+			"Search the stored Albert Heijn catalogue (Dutch product names work best: 'kipfilet', 'broccoli', 'volle yoghurt'). Returns pack size, price, bonus offers, aisle, and which ingredient a product is linked to. Only products for planned ingredients are stored (looked up weekly and when a grocery list is built); also says when that last ran. Use find_ah_products to search the live AH site when nothing fits.",
 		inputSchema: z.object({ query: z.string().min(1).max(80), limit: z.number().int().min(1).max(25).optional() }),
 		async execute(_d, q, db) {
 			const [products, state, count] = await Promise.all([
 				searchProducts(db, q.query, q.limit ?? 10),
-				importState(db),
+				refreshState(db),
 				db.prepare("SELECT count(*) AS n FROM products").first<{ n: number }>(),
 			]);
 			return {
 				products: products.map(productSummary),
-				catalogue: { products: count?.n ?? 0, last_import: state ? { status: state.status, started_at: state.started_at, items: state.items, error: state.error } : "never" },
+				catalogue: { products: count?.n ?? 0, last_refresh: state ? { at: state.at, searched: state.searched.length, errors: state.errors.length ? state.errors : undefined } : "never" },
 			};
 		},
 	}),

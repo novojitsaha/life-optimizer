@@ -15,7 +15,7 @@ import { imageType, isPdf } from "./statements";
 import { dayStatus, deleteLog, draftSessions, getSession, listBatches, listSessions, logMeal, recordBatch, saveSessions } from "../lib/meals/cooking";
 import { getPlan } from "../lib/meals/plans";
 import { groceryDecorator } from "../lib/meals/grocery";
-import { collectImport, importState, searchLive, searchProducts, startImport } from "../lib/meals/products";
+import { plannedIngredients, refreshIngredients, refreshState, searchLive, searchProducts } from "../lib/meals/products";
 import { targetFor } from "../lib/meals/nutrition";
 import { confirmPlan, listForWeek, planView, setSlot, toWeekStart } from "../lib/meals/plans";
 import { addBodyMetric, bodyMetrics, getProfile, getRecipe, latestWeight, listTargets, searchIngredients, searchRecipes, setTarget, setupGaps, updateProfile, updateRecipe } from "../lib/meals/store";
@@ -178,8 +178,8 @@ meals.patch("/grocery-items/:id", async (c) => {
 
 meals.get("/products", async (c) => {
 	const q = c.req.query("q") ?? "";
-	const [products, state] = await Promise.all([searchProducts(c.env.DB, q, 25), importState(c.env.DB)]);
-	return c.json({ products, import: state, live: !!apifyConfig(c.env) });
+	const [products, state] = await Promise.all([searchProducts(c.env.DB, q, 25), refreshState(c.env.DB)]);
+	return c.json({ products, last_refresh: state, live: !!apifyConfig(c.env) });
 });
 
 /** Live AH search through Apify; results are stored in the catalogue. */
@@ -191,13 +191,11 @@ meals.post("/products/search", async (c) => {
 	return c.json({ products: await searchLive(c.env.DB, cfg, b.q, 10) });
 });
 
-/** Start the catalogue import now, or collect a finished one (the cron does both weekly). */
-meals.post("/products/import", async (c) => {
+/** Look up AH products now for the planned meals' ingredients that have none from the last week. */
+meals.post("/products/refresh", async (c) => {
 	const cfg = apifyConfig(c.env);
 	if (!cfg) return c.json({ error: "Set the APIFY_TOKEN secret first." }, 400);
-	const s = await importState(c.env.DB);
-	if (s?.status === "running") return c.json(await collectImport(c.env.DB, cfg, s));
-	return c.json(await startImport(c.env.DB, cfg));
+	return c.json(await refreshIngredients(c.env.DB, cfg, await plannedIngredients(c.env.DB, await localToday(c.env.DB))));
 });
 
 // --- Cooking and the meal log ----------------------------------------------

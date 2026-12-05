@@ -1,5 +1,5 @@
 import { apifyConfig } from "./lib/meals/ah";
-import { catalogueTick } from "./lib/meals/products";
+import { weeklyRefresh } from "./lib/meals/products";
 import { Hono } from "hono";
 import { insights } from "./routes/insights";
 import { statements } from "./routes/statements";
@@ -53,10 +53,10 @@ export default {
 		return (await routeAgentRequest(request, env)) ?? app.fetch(request, env, ctx);
 	},
 	// Cron trigger (wrangler.jsonc): re-import Google calendars every 30 minutes,
-	// and keep the Albert Heijn catalogue current.
+	// and once a week refresh Albert Heijn products for the planned meals.
 	async scheduled(_controller, env, ctx) {
 		ctx.waitUntil(syncAll(env.DB));
-		// Weekly Albert Heijn catalogue import (meals): starts Friday–Sunday, collected on a later tick.
-		ctx.waitUntil(catalogueTick(env.DB, apifyConfig(env)).catch((e) => console.error("AH catalogue", e)));
+		// Saturdays: look up AH products for the planned meals' ingredients (meals).
+		ctx.waitUntil(weeklyRefresh(env.DB, apifyConfig(env)).catch((e) => console.error("AH refresh", e)));
 	},
 } satisfies ExportedHandler<Env>;
