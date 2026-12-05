@@ -3,7 +3,8 @@
 import type { Goal, GoalCheckin, GoalInput, GoalWithProgress, Habit, HabitDaySummary, HabitInput, HabitLog, HabitWithStats } from "../../../shared/life";
 import type { Data } from "../data";
 import { addDays, eachDay, isValidTimeZone, today as todayIn } from "./dates";
-import { financeValue, manualValue, needsAttention, parseFinanceRule, progress } from "./goals";
+import { nutritionValue } from "../meals/nutrition";
+import { financeValue, manualValue, needsAttention, parseFinanceRule, parseNutritionRule, progress } from "./goals";
 import { dayState, habitStats, rateSince } from "./streaks";
 
 const now = () => new Date().toISOString();
@@ -197,6 +198,7 @@ export async function listGoals(
 	]);
 	const linkedHabits = await listHabits(db, today, { ids: [...new Set((linked.results as unknown as { id: string }[]).map((h) => h.id))] });
 	let data: Data | null = null;
+	let meals: Awaited<ReturnType<typeof mealData>> | null = null;
 	const out: GoalWithProgress[] = [];
 	for (const g of goals) {
 		const cs = (checkins.results as GoalCheckin[]).filter((c) => c.goal_id === g.id);
@@ -204,6 +206,7 @@ export async function listGoals(
 		let current: number | null = null;
 		let asOf: string | null = null;
 		let months: { month: string; value: number }[] | undefined;
+		let weeks: { week: string; value: number }[] | undefined;
 		if (g.metric === "manual") ({ value: current, as_of: asOf } = manualValue(g, cs));
 		else if (g.metric === "habits") {
 			current = await habitRate(db, habits.map((h) => h.id), g.start_date, today);
@@ -216,6 +219,14 @@ export async function listGoals(
 				({ value: current, as_of: asOf } = f);
 				if (rule.per === "month") months = f.months;
 			}
+		} else if (g.metric === "nutrition") {
+			const rule = parseNutritionRule(g.nutrition_rule);
+			if (rule) {
+				meals ??= await mealData(db, Math.min(...goals.filter((x) => x.metric === "nutrition").map((x) => Date.parse(x.start_date))));
+				const n = nutritionValue(g, rule, meals.logs, meals.targets, today);
+				({ value: current, as_of: asOf } = n);
+				if (rule.per === "week") weeks = n.weeks;
+			}
 		}
 		const p = progress(g, current, asOf, today);
 		const last = cs.at(-1);
@@ -226,10 +237,23 @@ export async function listGoals(
 			habits: habits.map((h) => ({ id: h.id, name: h.name, kind: h.kind, rate_30: h.stats.rate_30, current_streak: h.stats.current_streak, streak_unit: h.stats.streak_unit })),
 			last_checkin: last ? { date: last.date, value: last.value, note: last.note } : null,
 			...(months ? { months } : {}),
+			...(weeks ? { weeks } : {}),
 		});
 	}
 	return out;
 }
+
+/** Meal logs since `fromMs` and all nutrition targets, for nutrition goals. */
+async function mealData(db: D1Database, fromMs: number) {
+	const from = Number.isFinite(fromMs) ? new Date(fromMs).toISOString().slice(0, 10) : "0000-01-01";
+	const [logs, targets] = await db.batch([
+		db.prepare("SELECT date, status, kcal, protein_g, carbs_g, fat_g, fiber_g FROM meal_logs WHERE date >= ?").bind(from),
+		db.prepare("SELECT valid_from, day_type, kcal, protein_g, carbs_g, fat_g, fiber_g FROM nutrition_targets"),
+	]);
+	return { logs: logs.results as MealLogRow[], targets: targets.results as TargetRow[] };
+}
+type MealLogRow = Parameters<typeof nutritionValue>[2][number];
+type TargetRow = Parameters<typeof nutritionValue>[3][number];
 
 export async function findGoal(db: D1Database, query: string): Promise<Goal | null> {
 	const byId = await db.prepare("SELECT * FROM goals WHERE id = ?").bind(query).first<Goal>();
@@ -245,11 +269,13 @@ function goalColumns(g: Partial<GoalInput>) {
 		if (g[k] !== undefined) cols[k] = g[k];
 	}
 	if (g.finance_rule !== undefined) cols.finance_rule = g.finance_rule ? JSON.stringify(g.finance_rule) : null;
+	if (g.nutrition_rule !== undefined) cols.nutrition_rule = g.nutrition_rule ? JSON.stringify(g.nutrition_rule) : null;
 	return cols;
 }
 
 export function goalInputError(g: Partial<GoalInput>): string | null {
 	if (g.metric === "finance" && !g.finance_rule) return "A finance goal needs a finance rule.";
+	if (g.metric === "nutrition" && !g.nutrition_rule) return "A nutrition goal needs a nutrition rule.";
 	if (g.finance_rule?.measure === "category_spend" && !g.finance_rule.category) return "Pick a category.";
 	if (g.finance_rule?.measure === "merchant_spend" && !g.finance_rule.merchant) return "Pick a merchant.";
 	if (g.metric && g.metric !== "none" && g.target_value == null) return "Set a target value.";

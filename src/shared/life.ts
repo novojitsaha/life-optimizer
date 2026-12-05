@@ -1,6 +1,7 @@
 // Calendar, habits and goals: row types and request schemas shared by the
 // Worker (API, AI tools) and the React app.
 import { z } from "zod";
+import { nutritionRule } from "./meals";
 
 export const AREAS = ["health", "fitness", "sleep", "nutrition", "finance", "learning", "work", "relationships", "other"] as const;
 export type Area = (typeof AREAS)[number];
@@ -99,7 +100,7 @@ export const habitLogInput = z.object({
 // ---------------------------------------------------------------------------
 // Goals
 
-export type GoalMetric = "none" | "manual" | "habits" | "finance";
+export type GoalMetric = "none" | "manual" | "habits" | "finance" | "nutrition";
 export type GoalStatus = "active" | "paused" | "achieved" | "dropped";
 export type Pace = "ahead" | "on_track" | "behind" | "achieved" | null;
 
@@ -126,6 +127,8 @@ export interface Goal {
 	unit: string | null;
 	aggregate: "latest" | "sum";
 	finance_rule: string | null;
+	/** JSON NutritionRule, for metric 'nutrition'. */
+	nutrition_rule: string | null;
 	start_date: string;
 	target_date: string | null;
 	status: GoalStatus;
@@ -161,13 +164,14 @@ export const goalInput = z.object({
 	area: z.enum(AREAS).default("other"),
 	horizon: z.enum(["week", "month", "quarter", "year", "someday"]).default("quarter"),
 	parent_id: z.string().nullish(),
-	metric: z.enum(["none", "manual", "habits", "finance"]).default("none"),
+	metric: z.enum(["none", "manual", "habits", "finance", "nutrition"]).default("none"),
 	direction: z.enum(["at_least", "at_most"]).nullish(),
 	baseline_value: z.number().nullish(),
 	target_value: z.number().nullish(),
 	unit: z.string().max(20).nullish(),
 	aggregate: z.enum(["latest", "sum"]).default("latest"),
 	finance_rule: financeRule.nullish(),
+	nutrition_rule: nutritionRule.nullish(),
 	start_date: isoDate.optional(),
 	target_date: isoDate.nullish(),
 	status: z.enum(["active", "paused", "achieved", "dropped"]).optional(),
@@ -282,6 +286,8 @@ export type GoalWithProgress = Goal & {
 	last_checkin: Pick<GoalCheckin, "date" | "value" | "note"> | null;
 	/** Finance goals per month: each month's value since start. */
 	months?: { month: string; value: number }[];
+	/** Nutrition goals per week: each week's value (keyed by its Monday) since start. */
+	weeks?: { week: string; value: number }[];
 };
 
 export interface DayOverviewResponse {

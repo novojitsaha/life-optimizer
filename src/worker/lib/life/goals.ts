@@ -6,17 +6,20 @@
 // - finance: computed from transactions with the dashboard's own functions,
 //   so the numbers match. Judged per calendar month ('month') or in total
 //   since start ('goal_period').
+// - nutrition: computed from the meal log against the nutrition targets
+//   (lib/meals/nutrition.ts). Judged per week ('week') or since start.
 //
 // Pace compares progress with a straight line from baseline (at start_date)
 // to target (at target_date): within 10 percentage points is on track.
 import type { FinanceRule, Goal, GoalCheckin, GoalProgress, Pace } from "../../../shared/life";
+import { type NutritionRule, nutritionRule } from "../../../shared/meals";
 import { type Tx, kpis, monthOf, spendingByCategory } from "../analytics";
 import { addDays, daysBetween } from "./dates";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export const PACE_TOLERANCE = 0.1;
 
-type G = Pick<Goal, "metric" | "direction" | "baseline_value" | "target_value" | "aggregate" | "start_date" | "target_date" | "status" | "finance_rule">;
+type G = Pick<Goal, "metric" | "direction" | "baseline_value" | "target_value" | "aggregate" | "start_date" | "target_date" | "status" | "finance_rule"> & { nutrition_rule?: string | null };
 
 export function reached(g: Pick<Goal, "direction" | "target_value">, current: number | null): boolean {
 	if (current === null || g.target_value === null) return false;
@@ -36,6 +39,16 @@ export function parseFinanceRule(json: string | null): FinanceRule | null {
 	try {
 		const r = JSON.parse(json) as FinanceRule;
 		return r && typeof r.measure === "string" ? { ...r, per: r.per ?? "month" } : null;
+	} catch {
+		return null;
+	}
+}
+
+export function parseNutritionRule(json: string | null): NutritionRule | null {
+	if (!json) return null;
+	try {
+		const r = nutritionRule.safeParse(JSON.parse(json));
+		return r.success ? r.data : null;
 	} catch {
 		return null;
 	}
@@ -95,9 +108,11 @@ export function progress(g: G, current: number | null, asOf: string | null, toda
 	if (g.status === "achieved") return { ...out, pace: "achieved" };
 	if (current === null || g.target_value === null) return out;
 
-	// Per-month finance goals and habit-rate goals are judged against the target directly.
+	// Per-month finance goals, per-week nutrition goals and habit-rate goals are
+	// judged against the target directly.
 	const rule = g.metric === "finance" ? parseFinanceRule(g.finance_rule) : null;
-	if (g.metric === "habits" || rule?.per === "month") {
+	const nRule = g.metric === "nutrition" ? parseNutritionRule(g.nutrition_rule ?? null) : null;
+	if (g.metric === "habits" || rule?.per === "month" || nRule?.per === "week") {
 		const ok = reached(g, current);
 		const near = g.target_value !== 0 && Math.abs(current - g.target_value) / Math.abs(g.target_value) <= PACE_TOLERANCE;
 		out.pace = ok ? "on_track" : near ? "on_track" : "behind";
