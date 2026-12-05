@@ -5,6 +5,7 @@ import { createAI } from "agents/models/ai-sdk";
 import { type LanguageModelUsage, type ToolSet, tool } from "ai";
 import { ALL_TOOLS } from "../lib/tools";
 import { ACTION_TOOLS } from "../lib/life/actions";
+import { MEAL_ACTIONS } from "../lib/meals/actions";
 import { lifeContext } from "../lib/life/overview";
 import { type Data, load } from "../lib/data";
 import { months as monthsOf } from "../lib/analytics";
@@ -60,7 +61,7 @@ export function chatModel(env: { AI: Ai }, model: string = CHAT_MODEL, reasoning
 
 export function systemPrompt(data: Data, today = new Date().toISOString().slice(0, 10), extra = ""): string {
 	const months = monthsOf(data.all);
-	return `You are the assistant in Life Optimizer, one person's personal app for their money, calendar, habits and goals. You answer by calling the tools, which read the app's database, and you can add or change calendar events and tick habits for them.
+	return `You are the assistant in Life Optimizer, one person's personal app for their money, calendar, habits and goals. You answer by calling the tools, which read the app's database, and you can add or change calendar events, tick habits, and set up their meals, nutrition targets and recipes.
 
 Today is ${today}. Finance data covers ${months.length ? `${months[0]} to ${months.at(-1)} (months: ${months.join(", ")})` : "no months yet: no statements have been uploaded"}. Amounts are in ${data.currency}; in tool results negative amounts are money out.
 
@@ -72,6 +73,8 @@ Rules:
 - Planning: when the user asks to schedule, plan, move or cancel something, do it with create_event, update_event or delete_event, then confirm in one line what changed (the user gets an Undo button). Use local wall times 'YYYY-MM-DDTHH:mm'. For repeating events write an RRULE (e.g. FREQ=WEEKLY;BYDAY=TU,TH). Ask first only when the date or time is truly unclear; check get_agenda for clashes when it matters. Imported (Google) events can't be changed here.
 - Habits: when the user says they did a habit, slipped, or wants a day excused, log it with log_habit. Avoid habits (vices): "done" means they stayed clean, "missed" means they slipped.
 - Answer briefly and directly: lead with the answer, then a few supporting facts. Use short lists or a small table when comparing. Format money like €1,234.56.
+- Meals and nutrition: call meal_profile first. If setup_missing isn't empty, set the user up in a short conversation: height, current weight, age, sex, activity, then their body goal (e.g. lose 4 kg by March, or build muscle), then dietary rules, allergies and dislikes (ask once). Save with update_meal_profile and log_weight, compute targets with suggest_targets, explain them in two lines, and save with set_nutrition_targets when the user agrees. Planning rules (prep time limits, cook sessions per week, how often a batch repeats, office lunch days, fresh over processed, freezer buffer) are defaults the user can change in conversation: save changes with update_meal_profile rules.
+- Recipes: write recipes from real ingredients (search_ingredients for ids; add_ingredient only for foods not in the database) with raw grams, then save_recipe; kcal and macros come from the tool result, never from your own estimate. Respect allergies, dislikes and dietary rules, prefer fresh over processed ingredients, and mention prep time and per-portion kcal/protein when suggesting meals. When nutrition values come from NEVO, the tool result carries a credit line; keep it in recipe answers.
 - You can't change finance data (categories, budgets, merchants), habits' settings or goals; point the user to the right page instead.${extra ? `\n\n${extra}` : ""}`;
 }
 
@@ -98,7 +101,7 @@ export function financeTools(db: D1Database, conversationId?: string): ToolSet {
 /** Read tools plus the calendar/habit write tools (chat only; /mcp stays read-only). */
 export function chatTools(db: D1Database, conversationId?: string): ToolSet {
 	const actions = Object.fromEntries(
-		ACTION_TOOLS.map((t) => [
+		[...ACTION_TOOLS, ...MEAL_ACTIONS].map((t) => [
 			t.name,
 			tool({
 				description: t.description,

@@ -258,6 +258,51 @@ sql.push(
 	sql.push(`INSERT INTO event_exceptions (event_id, occurrence_date, cancelled) VALUES ('seed-ev-standup', ${q(d(monday + 3))}, 1);`);
 }
 
+// Meals: profile, weigh-ins, targets, a few ingredients (seed values, not NEVO) and two recipes.
+{
+	const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam" }).format(new Date());
+	const d = (offset) => new Date(Date.parse(`${todayStr}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+	sql.push(
+		"DELETE FROM receipts;",
+		"DELETE FROM grocery_items;",
+		"DELETE FROM grocery_lists;",
+		"DELETE FROM pantry_items;",
+		"DELETE FROM meal_logs;",
+		"DELETE FROM meal_slots;",
+		"DELETE FROM batches;",
+		"DELETE FROM meal_plans;",
+		"DELETE FROM recipe_ingredients;",
+		"DELETE FROM recipes;",
+		"DELETE FROM products;",
+		"DELETE FROM ingredients;",
+		"DELETE FROM nutrition_targets;",
+		"DELETE FROM body_metrics;",
+		"DELETE FROM meal_profile;",
+		`INSERT INTO meal_profile (id, height_cm, birth_year, sex, activity, diet, allergies, dislikes, rules, grocery_budget_week) VALUES (1, 180, 1996, 'male', 'moderate', '[]', '[]', '["mushrooms"]', '{"office_lunch_days":[1,3]}', 70);`,
+		`INSERT INTO body_metrics (date, weight_kg, source) VALUES (${q(d(-14))}, 83.4, 'user'), (${q(d(-7))}, 82.9, 'user'), (${q(d(0))}, 82.5, 'user');`,
+		`INSERT INTO nutrition_targets (valid_from, day_type, kcal, protein_g, carbs_g, fat_g, fiber_g, reasoning, source) VALUES (${q(d(-14))}, 'default', 2300, 165, 250, 65, 32, 'Maintenance about 2800 kcal; lose 0.5 kg/week; protein 2 g/kg.', 'ai');`,
+	);
+	const ing = [
+		["seed-ing-chicken", "Chicken breast raw", "Kipfilet rauw", 0, 110, 23.1, 0, 1.6, 0, "g", null],
+		["seed-ing-rice", "Rice white raw", "Rijst wit rauw", 0, 352, 7.4, 77.8, 0.6, 1.4, "g", null],
+		["seed-ing-broccoli", "Broccoli raw", "Broccoli rauw", 0, 34, 2.8, 4, 0.4, 2.6, "g", null],
+		["seed-ing-onion", "Onion raw", "Ui rauw", 0, 32, 1.1, 6, 0.2, 1.8, "piece", 110],
+		["seed-ing-oats", "Oat flakes", "Havervlokken", 0, 371, 13, 59, 7, 9.5, "g", null],
+		["seed-ing-yoghurt", "Greek yoghurt 0%", "Griekse yoghurt 0%", 0, 57, 10, 3.6, 0.2, 0, "g", null],
+		["seed-ing-egg", "Egg chicken raw", "Ei kippen- rauw", 0, 143, 12.6, 0.3, 9.9, 0, "piece", 60],
+		["seed-ing-sausage", "Smoked sausage", "Rookworst", 1, 280, 13, 2, 24, 0, "g", null],
+	];
+	for (const i of ing) {
+		sql.push(`INSERT INTO ingredients (id, name, name_nl, source, processed, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, unit, grams_per_unit) VALUES (${[i[0], i[1], i[2], "user", ...i.slice(3)].map(q).join(", ")});`);
+	}
+	sql.push(
+		`INSERT INTO recipes (id, title, servings, prep_minutes, cook_minutes, steps, tags, meal_types, freezer_friendly, lunchbox_friendly, fridge_days, source, rating) VALUES ('seed-recipe-chicken-rice', 'Chicken, rice and broccoli bowls', 4, 15, 25, '[{"text":"Cook the rice."},{"text":"Fry the chicken with the onion."},{"text":"Steam the broccoli and divide over 4 boxes."}]', '["high-protein","meal-prep"]', '["lunch","dinner"]', 1, 1, 4, 'ai', 4);`,
+		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, grams, sort_order) VALUES ('seed-recipe-chicken-rice', 'seed-ing-chicken', 700, 0), ('seed-recipe-chicken-rice', 'seed-ing-rice', 300, 1), ('seed-recipe-chicken-rice', 'seed-ing-broccoli', 500, 2), ('seed-recipe-chicken-rice', 'seed-ing-onion', 220, 3);`,
+		`INSERT INTO recipes (id, title, servings, prep_minutes, cook_minutes, steps, tags, meal_types, source) VALUES ('seed-recipe-oats', 'Overnight oats with Greek yoghurt', 1, 5, 0, '[{"text":"Mix oats and yoghurt, leave in the fridge overnight."}]', '["quick"]', '["breakfast"]', 'ai');`,
+		`INSERT INTO recipe_ingredients (recipe_id, ingredient_id, grams, sort_order) VALUES ('seed-recipe-oats', 'seed-ing-oats', 60, 0), ('seed-recipe-oats', 'seed-ing-yoghurt', 250, 1);`,
+	);
+}
+
 const dir = mkdtempSync(join(tmpdir(), "seed-"));
 const file = join(dir, "seed.sql");
 writeFileSync(file, sql.join("\n"));

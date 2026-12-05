@@ -8,6 +8,7 @@ import { addMonths, budgetReport, kpis, monthOf, months as monthsOf, spendingByC
 import { type Data, load } from "./data";
 import { getDigest } from "./digest";
 import { LIFE_TOOLS } from "./life/tools";
+import { MEAL_TOOLS } from "./meals/tools";
 
 const MONTH = /^\d{4}-\d{2}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -286,9 +287,9 @@ export const TOOLS = [
 	}),
 ] as const;
 
-export const ALL_TOOLS: readonly FinanceTool[] = [...(TOOLS as readonly FinanceTool[]), ...(LIFE_TOOLS as readonly FinanceTool[])];
+export const ALL_TOOLS: readonly FinanceTool[] = [...(TOOLS as readonly FinanceTool[]), ...(LIFE_TOOLS as readonly FinanceTool[]), ...(MEAL_TOOLS as readonly FinanceTool[])];
 
-export type ToolName = (typeof TOOLS)[number]["name"] | (typeof LIFE_TOOLS)[number]["name"];
+export type ToolName = (typeof TOOLS)[number]["name"] | (typeof LIFE_TOOLS)[number]["name"] | (typeof MEAL_TOOLS)[number]["name"];
 
 /** Run a tool by name with already-validated input. */
 export async function runTool(db: D1Database, name: string, input: unknown): Promise<unknown> {
