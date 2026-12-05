@@ -29,7 +29,7 @@ import type {
 	HabitWithStats,
 	Occurrence,
 } from "../shared/life";
-import type { GroceryItem, GroceryList, MealProfile, NutritionTarget, PlanView, Recipe } from "../shared/meals";
+import type { Batch, CookSession, DayStatus, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "../shared/meals";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, init);
@@ -139,5 +139,12 @@ export const getMealPlan = (week?: string) => request<PlanView>(`/api/meal-plans
 export const confirmMealPlan = (week: string) => send<{ plan_id: string; list_id: string }>("POST", `/api/meal-plans/confirm?${qs({ week })}`);
 export const getGroceryList = (week?: string) => request<(GroceryList & { items: GroceryItem[]; week_start: string | null }) | null>(`/api/grocery-lists?${qs({ week })}`);
 export const checkGroceryItem = (id: string, checked: boolean) => send<unknown>("PATCH", `/api/grocery-items/${id}`, { checked });
+export const getMealDay = (date?: string) => request<DayStatus>(`/api/meals/day?${qs({ date })}`);
+export const logMeal = (body: { date: string; slot: MealSlot; status: "eaten" | "skipped"; portions?: number }) => send<DayStatus>("POST", "/api/meal-logs", body);
+export const deleteMealLog = (id: string) => send<DayStatus>("DELETE", `/api/meal-logs/${id}`);
+export const getCookSessions = (week: string) => request<CookSession[]>(`/api/cook-sessions?${qs({ week })}`);
+export const getCookSession = (id: string) => request<CookSession & { recipes: Recipe[] }>(`/api/cook-sessions/${id}`);
+export const scheduleCookSessions = (week: string) => send<CookSession[]>("POST", `/api/cook-sessions?${qs({ week })}`);
+export const recordBatch = (body: { recipe_id: string; cooked_on: string; portions?: number; freeze?: number; cooked_grams?: number | null }) => send<{ batches: Batch[]; linked_slots: number }>("POST", "/api/batches", body);
 export const listRecipes = (params: { q?: string; meal_type?: string } = {}) => request<Recipe[]>(`/api/recipes?${qs(params)}`);
 export const updateRecipe = (id: string, body: { rating?: number | null; archived?: boolean; notes?: string | null }) => send<Recipe>("PATCH", `/api/recipes/${id}`, body);

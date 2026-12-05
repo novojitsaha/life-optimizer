@@ -22,7 +22,7 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 // merchant, recurring, budget or flag changes) bumps data_version, which
 // invalidates cached tool results. Chat, memory, digest and life routes
 // (calendar, habits, goals: their tools are never cached) don't.
-const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items|products)\b/;
+const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items|products|meal-logs|cook-sessions|batches)\b/;
 app.use("/api/*", async (c, next) => {
 	await next();
 	if (c.req.method !== "GET" && c.res.status < 400 && !NOT_DATA.test(c.req.path)) {

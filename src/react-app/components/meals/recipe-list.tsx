@@ -2,13 +2,14 @@
 // ingredients and steps in a dialog (Escape closes it and focus returns to
 // the recipe). Recipes are written by the assistant in the chat.
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
-import { Clock, Snowflake, Briefcase, Utensils } from "lucide-react";
+import { Briefcase, ChefHat, Clock, Snowflake, Utensils } from "lucide-react";
 import { useState } from "react";
 import type { Recipe } from "../../../shared/meals";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
 import { Button, dialogBackdropClass, dialogContentClass } from "@/components/life/ui";
+import { href } from "@/router";
 
 export function MacroLine({ m }: { m: Recipe["macros"]["per_portion"] }) {
 	return (
@@ -104,7 +105,10 @@ export function RecipeDialog({ recipe: r, onClose }: { recipe: Recipe; onClose: 
 					</ol>
 				</section>
 				{r.nutrition_source && <p className="text-xs text-muted-foreground">{r.nutrition_source}</p>}
-				<div className="flex justify-end">
+				<div className="flex justify-end gap-2">
+					<a href={href("/meals/cook", { recipe: r.id })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-muted">
+						<ChefHat className="size-4" aria-hidden="true" /> Cook this
+					</a>
 					<DialogClose render={<Button variant="outline" />}>Close</DialogClose>
 				</div>
 			</DialogContent>

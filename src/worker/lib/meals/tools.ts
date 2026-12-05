@@ -10,6 +10,7 @@ import { localToday } from "../life/store";
 import { rateFor, suggestTargets, type Activity } from "./energy";
 import { targetFor } from "./nutrition";
 import { importState, searchProducts, type Product } from "./products";
+import { dayStatus, listBatches, listSessions } from "./cooking";
 import { NEVO_CREDIT, bodyMetrics, findRecipe, getProfile, latestWeight, listTargets, searchIngredients, searchRecipes, setupGaps, type Recipe } from "./store";
 
 const tool = <S extends z.ZodObject>(t: FinanceTool<S>) => ({ cache: false, lazyData: true, ...t });
@@ -184,6 +185,7 @@ export const PLAN_TOOLS = [
 				})),
 				calendar: v.calendar.length ? v.calendar : undefined,
 				warnings: v.warnings.length ? v.warnings : undefined,
+				cook_sessions: v.plan ? (await listSessions(db, v.plan.id)).map((c) => ({ date: c.date, start: c.start_time, minutes: c.minutes, status: c.status, recipes: c.items.map((i) => `${i.title} ×${i.portions}${i.freeze ? ` (freeze ${i.freeze})` : ""}`) })) : undefined,
 				grocery_list: list ? { id: list.id, items: list.items.length, checked: list.items.filter((i) => i.checked).length, estimated_total: list.estimated_total ?? undefined } : undefined,
 			};
 		},
@@ -240,4 +242,27 @@ export const PRODUCT_TOOLS = [
 	}),
 ];
 
-export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS];
+export const COOK_TOOLS = [
+	tool({
+		name: "meal_day",
+		description:
+			"One day of eating: planned meals (with recipe, portions, minutes), what's logged, kcal and macros eaten vs target, what's left, the projected total if the rest of the plan is eaten, cook sessions that day, and the cooked boxes in the fridge and freezer (portions left, use-by). Use for 'how am I doing today', 'what can I still eat', before logging, and when suggesting what to eat.",
+		inputSchema: z.object({ date: date.optional().describe("Default today") }),
+		async execute(_d, q, db) {
+			const day = await dayStatus(db, q.date ?? (await localToday(db)));
+			const boxes = await listBatches(db, { inStock: true });
+			return {
+				...day,
+				slots: day.slots.map((s) => ({
+					slot: s.slot,
+					planned: s.planned ? { kind: s.planned.kind, title: s.planned.title ?? undefined, portions: s.planned.portions, location: s.planned.location, per_portion: s.planned.per_portion ?? undefined, minutes: s.planned.minutes ?? undefined, kcal_est: s.planned.kcal_est ?? undefined } : undefined,
+					logged: s.logs.map((l) => ({ status: l.status, description: l.description ?? undefined, kcal: l.kcal ?? undefined, protein_g: l.protein_g ?? undefined, accuracy: l.accuracy })),
+				})),
+				cook_sessions: day.cook_sessions.map((c) => ({ start: c.start_time, minutes: c.minutes, status: c.status, recipes: c.items.map((i) => i.title) })),
+				boxes: boxes.map((b) => ({ title: b.title, storage: b.storage, portions_left: b.portions_left, use_by: b.use_by ?? undefined, kcal: b.kcal ?? undefined, grams_per_portion: b.grams_per_portion ?? undefined })),
+			};
+		},
+	}),
+];
+
+export const MEAL_TOOLS = [...MEAL_TOOLS_BASE, ...PLAN_TOOLS, ...PRODUCT_TOOLS, ...COOK_TOOLS];

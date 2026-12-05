@@ -53,6 +53,11 @@ const TOOL_LABELS: Record<string, string> = {
 	search_products: "Albert Heijn products",
 	find_ah_products: "Searched Albert Heijn",
 	link_product: "Linked product",
+	meal_day: "Meals today",
+	schedule_cook_sessions: "Scheduled cook sessions",
+	record_batch: "Recorded batch",
+	log_meal: "Logged meal",
+	create_nutrition_goal: "Added nutrition goal",
 };
 
 const TOOL_ICONS: Record<string, typeof Wrench> = {
@@ -93,6 +98,11 @@ const TOOL_ICONS: Record<string, typeof Wrench> = {
 	search_products: ShoppingCart,
 	find_ah_products: ShoppingCart,
 	link_product: ShoppingCart,
+	meal_day: Utensils,
+	schedule_cook_sessions: Utensils,
+	record_batch: Utensils,
+	log_meal: Utensils,
+	create_nutrition_goal: Utensils,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results are JSON from the worker */
@@ -375,7 +385,7 @@ function Budgets({ o, cur }: { o: Out; cur: string }) {
 // ---------------------------------------------------------------------------
 // Calendar, habits and goals
 
-const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit", "update_meal_profile", "log_weight", "set_nutrition_targets", "add_ingredient", "save_recipe", "rate_recipe", "propose_meal_plan", "set_meal_slot", "confirm_meal_plan", "link_product"]);
+const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit", "update_meal_profile", "log_weight", "set_nutrition_targets", "add_ingredient", "save_recipe", "rate_recipe", "propose_meal_plan", "set_meal_slot", "confirm_meal_plan", "link_product", "schedule_cook_sessions", "record_batch", "log_meal", "create_nutrition_goal"]);
 
 /** A change the assistant made, with an Undo button. */
 function ActionCard({ name, running, out, errorText }: { name: string; running: boolean; out: Out; errorText?: string }) {

@@ -5,9 +5,10 @@ import { z } from "zod";
 import { MEAL_SLOTS, mealRules } from "../../../shared/meals";
 import { action, recordAction, type ActionContext, type ActionResult } from "../ai-actions";
 import { addDays } from "../life/dates";
-import { localToday } from "../life/store";
+import { createGoal, localToday } from "../life/store";
 import { groceryDecorator } from "./grocery";
 import { getProduct, linkProduct, searchLive } from "./products";
+import { dayStatus, draftSessions, listSessions, logMeal, recordBatch, saveSessions } from "./cooking";
 import { productSummary } from "./tools";
 import { confirmPlan, getGroceryList, getPlan, planView, savePlan, setSlot, toWeekStart, type SlotInput } from "./plans";
 import { toGrams } from "./macros";
@@ -438,4 +439,155 @@ export const PRODUCT_ACTIONS = [
 	}),
 ];
 
-export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS, ...PRODUCT_ACTIONS];
+const slotEnum = z.enum(MEAL_SLOTS);
+const macrosInput = z.object({ kcal: z.number().min(0).max(5000), protein_g: z.number().min(0).max(400).optional(), carbs_g: z.number().min(0).max(800).optional(), fat_g: z.number().min(0).max(400).optional(), fiber_g: z.number().min(0).max(150).optional() });
+
+export const COOK_ACTIONS = [
+	action({
+		name: "schedule_cook_sessions",
+		description:
+			"Put the week's batch-cooking sessions in the calendar (after the plan is confirmed, or when the user asks). By default the sessions follow the cook_sessions_per_week rule: each cooks the batch recipes first eaten in its part of the week, the day before (Sunday for the start of the week), avoiding busy times and days away, with a timeline and what to freeze in the event notes. Pass sessions to choose days, times or which recipes go where. Replaces the week's earlier planned sessions.",
+		inputSchema: z.object({
+			week: date.describe("Any date in the plan's week"),
+			sessions: z
+				.array(z.object({ date, start_time: z.string().regex(/^\d{2}:\d{2}$/).optional(), recipe_ids: z.array(z.string()).optional() }))
+				.max(7)
+				.optional()
+				.describe("Explicit sessions; recipes not named go to the latest session on or before their first meal"),
+		}),
+		async execute(q, ctx) {
+			const ws = toWeekStart(q.week);
+			const drafted = await draftSessions(ctx.db, ws, q.sessions);
+			if (!drafted) return { ok: false, error: `No plan for the week of ${ws}.` };
+			if (!drafted.drafts.length) return { ok: false, error: "Nothing to batch-cook: no recipe is planned more than once or for more than one serving." };
+			const old = (await listSessions(ctx.db, drafted.planId)).filter((x) => x.status === "planned");
+			const before = snap({
+				restore: [
+					// Events first: sessions point at them.
+					{ table: "events", rows: await selectRows(ctx.db, "events", "id", old.flatMap((x) => (x.event_id ? [x.event_id] : []))) },
+					{ table: "cook_sessions", rows: await selectRows(ctx.db, "cook_sessions", "id", old.map((x) => x.id)) },
+				],
+				remove: [],
+			});
+			const { sessions, created } = await saveSessions(ctx.db, drafted.planId, drafted.drafts);
+			before.remove.push({ table: "cook_sessions", ids: created.sessions }, { table: "events", ids: created.events });
+			const desc = sessions.map((x) => `${x.date} ${x.start_time} (${x.minutes} min): ${x.items.map((i) => i.title).join(", ")}`);
+			return done(ctx, "schedule_cook_sessions", `Scheduled ${sessions.length} cook session(s): ${desc.join("; ")}`, before, {
+				sessions: sessions.map((x) => ({ id: x.id, date: x.date, start: x.start_time, minutes: x.minutes, recipes: x.items.map((i) => ({ title: i.title, portions: i.portions, freeze: i.freeze || undefined, start_offset_min: i.start_offset })) })),
+				notes: drafted.drafts.flatMap((d) => d.notes).filter(Boolean),
+			});
+		},
+	}),
+	action({
+		name: "record_batch",
+		description:
+			"Record a cooked batch when the user says they cooked (\"made the chili\"). Portions and how many to freeze default to that day's cook session; give cooked_grams (the cooked pot's weight) so each box gets a gram amount. Planned meals of that recipe then eat from these boxes, and logging them counts the boxes down.",
+		inputSchema: z.object({
+			recipe: z.string().min(1).describe("Recipe id or title"),
+			cooked_on: date.optional().describe("Default today"),
+			portions: z.number().int().min(1).max(30).optional(),
+			freeze: z.number().int().min(0).max(30).optional(),
+			cooked_grams: z.number().min(50).max(20000).optional(),
+			notes: z.string().max(300).optional(),
+		}),
+		async execute(q, ctx) {
+			const recipe = await findRecipe(ctx.db, q.recipe);
+			if (!recipe) return { ok: false, error: `No recipe "${q.recipe}".` };
+			const cookedOn = q.cooked_on ?? (await localToday(ctx.db));
+			const { results: slotRows } = await ctx.db.prepare("SELECT * FROM meal_slots WHERE recipe_id = ? AND date >= ? AND batch_id IS NULL").bind(recipe.id, cookedOn).all<Record<string, unknown>>();
+			const sessions = await ctx.db.prepare("SELECT * FROM cook_sessions WHERE date = ?").bind(cookedOn).all<Record<string, unknown>>();
+			const r = await recordBatch(ctx.db, { recipe_id: recipe.id, cooked_on: cookedOn, portions: q.portions, freeze: q.freeze, cooked_grams: q.cooked_grams, notes: q.notes });
+			if ("error" in r) return { ok: false, error: r.error };
+			const before = snap({ restore: [{ table: "meal_slots", rows: slotRows }, { table: "cook_sessions", rows: sessions.results }], remove: [{ table: "batches", ids: r.batches.map((b) => b.id) }] });
+			const parts = r.batches.map((b) => `${b.portions} in the ${b.storage} (use by ${b.use_by})`);
+			const gpp = r.batches[0]?.grams_per_portion;
+			return done(ctx, "record_batch", `Cooked ${recipe.title}: ${parts.join(", ")}${gpp ? `, ${gpp} g per box` : ""}`, before, {
+				per_portion: recipe.macros.per_portion,
+				grams_per_portion: gpp ?? undefined,
+				planned_meals_linked: r.linked_slots,
+			});
+		},
+	}),
+	action({
+		name: "log_meal",
+		description:
+			"Log a meal. For a planned meal give date and slot (and portions if different); macros come from the recipe or batch. For an off-plan meal give description and your best estimate of macros (accuracy 'estimate'), or a saved recipe. status 'skipped' records a skipped meal. Logging the same meal again replaces the earlier log. Snacks add up.",
+		inputSchema: z.object({
+			date: date.optional().describe("Default today"),
+			slot: slotEnum,
+			status: z.enum(["eaten", "skipped"]).optional(),
+			portions: z.number().min(0.25).max(5).optional(),
+			description: z.string().max(200).optional(),
+			recipe: z.string().optional().describe("Recipe id or title, for an off-plan meal from a saved recipe"),
+			macros: macrosInput.optional().describe("Estimated macros for an off-plan meal (whole meal, not per portion)"),
+		}),
+		async execute(q, ctx) {
+			const d = q.date ?? (await localToday(ctx.db));
+			const recipe = q.recipe ? await findRecipe(ctx.db, q.recipe) : null;
+			if (q.recipe && !recipe) return { ok: false, error: `No recipe "${q.recipe}".` };
+			const prior = q.slot === "snack" ? [] : await selectRows(ctx.db, "meal_logs", "date", [d]).then((rows) => rows.filter((r) => r.slot === q.slot));
+			const batchIds = [...new Set(prior.flatMap((r) => (r.batch_id ? [String(r.batch_id)] : [])))];
+			const res = await logMeal(ctx.db, { date: d, slot: q.slot, status: q.status, portions: q.portions, description: q.description, recipe_id: recipe?.id, macros: q.macros, source: "ai" });
+			if ("error" in res) return { ok: false, error: res.error };
+			if (res.log.batch_id && !batchIds.includes(res.log.batch_id)) batchIds.push(res.log.batch_id);
+			const before = snap({ restore: [{ table: "meal_logs", rows: prior }, { table: "batches", rows: await batchRowsBefore(ctx.db, batchIds, res.log, prior) }], remove: [{ table: "meal_logs", ids: [res.log.id] }] });
+			const day = await dayStatus(ctx.db, d);
+			const what = res.log.status === "skipped" ? "skipped" : `${res.log.description ?? (res.log.recipe_id ? (await getRecipe(ctx.db, res.log.recipe_id))?.title : "meal")}${res.log.kcal != null ? `, ${Math.round(res.log.kcal)} kcal` : ""}`;
+			return done(ctx, "log_meal", `${d} ${q.slot}: ${what}`, before, {
+				eaten_today: day.eaten,
+				target: day.target ?? undefined,
+				remaining: day.remaining ?? undefined,
+				projected_with_plan: day.projected,
+			});
+		},
+	}),
+	action({
+		name: "create_nutrition_goal",
+		description:
+			"Create a goal measured from the meal log, e.g. 'Hit my targets 5 days a week' (days_on_target, target 5, per week) or 'Average 150 g protein' (avg_protein). Ask the user for the target if unclear.",
+		inputSchema: z.object({
+			title: z.string().min(1).max(120),
+			why: z.string().max(500).optional(),
+			measure: z.enum(["days_on_target", "logged_days", "avg_kcal", "avg_protein", "avg_carbs", "avg_fat"]),
+			target_value: z.number().min(0),
+			per: z.enum(["week", "goal_period"]).optional(),
+			direction: z.enum(["at_least", "at_most"]).optional().describe("Default at_least (at_most for avg_kcal when losing weight)"),
+			target_date: date.optional(),
+		}),
+		async execute(q, ctx) {
+			const today = await localToday(ctx.db);
+			const unit = q.measure === "days_on_target" || q.measure === "logged_days" ? "days" : q.measure === "avg_kcal" ? "kcal" : "g";
+			const id = await createGoal(
+				ctx.db,
+				{
+					title: q.title,
+					why: q.why ?? null,
+					area: "nutrition",
+					horizon: q.per === "goal_period" ? "quarter" : "week",
+					metric: "nutrition",
+					direction: q.direction ?? "at_least",
+					target_value: q.target_value,
+					unit,
+					aggregate: "latest",
+					nutrition_rule: { measure: q.measure, per: q.per ?? "week", tolerance: 0.1 },
+					target_date: q.target_date ?? null,
+				},
+				today,
+			);
+			return done(ctx, "create_nutrition_goal", `Added goal "${q.title}"`, snap({ restore: [], remove: [{ table: "goals", ids: [id] }] }), { goal_id: id });
+		},
+	}),
+];
+
+/** Batch rows as they were before a log: the replaced logs' portions are given back, the new one's taken. */
+async function batchRowsBefore(db: D1Database, ids: string[], log: { batch_id: string | null; portions: number; status: string }, prior: Record<string, unknown>[]) {
+	const rows = await selectRows(db, "batches", "id", ids);
+	return rows.map((b) => {
+		let left = Number(b.portions_left);
+		if (log.batch_id === b.id && log.status === "eaten") left += log.portions;
+		for (const p of prior) if (p.batch_id === b.id && p.status === "eaten") left -= Number(p.portions);
+		return { ...b, portions_left: Math.max(0, left) };
+	});
+}
+
+export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS, ...PRODUCT_ACTIONS, ...COOK_ACTIONS];

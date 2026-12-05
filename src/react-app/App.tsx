@@ -20,6 +20,7 @@ import { Habits } from "@/pages/Habits";
 import { Calendar } from "@/pages/Calendar";
 import { Goals } from "@/pages/Goals";
 import { Meals } from "@/pages/Meals";
+import { Cook } from "@/pages/Cook";
 import { useRoute } from "@/router";
 import { categoryCssVars } from "@/theme";
 
@@ -49,6 +50,8 @@ function Page() {
 			return <Calendar params={params} />;
 		case "/goals":
 			return <Goals params={params} />;
+		case "/meals/cook":
+			return <Cook params={params} />;
 		case "/meals":
 			return <Meals params={params} />;
 		default:
@@ -59,7 +62,7 @@ function Page() {
 function Shell() {
 	const { path } = useRoute();
 	const { resolved } = useTheme();
-	const title = path.startsWith("/merchant/") ? "Merchant" : (NAV.find((n) => n.path === path)?.title ?? "Dashboard");
+	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : (NAV.find((n) => n.path === path)?.title ?? "Dashboard");
 	return (
 		<SidebarProvider style={categoryCssVars(resolved === "dark") as React.CSSProperties}>
 			<AppSidebar path={path} />

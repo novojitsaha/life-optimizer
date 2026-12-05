@@ -10,6 +10,7 @@ import { confirmMealPlan, getGroceryList, getMealPlan, getMealProfile, listRecip
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { Button, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
+import { CookSessions } from "@/components/meals/cook-sessions";
 import { GroceryChecklist } from "@/components/meals/grocery-checklist";
 import { PlanWeek } from "@/components/meals/plan-week";
 import { RecipeList } from "@/components/meals/recipe-list";
@@ -100,6 +101,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 					)}
 				</div>
 			)}
+			{tab === "plan" && week && plan?.week_start === week && <CookSessions key={`${week}|${plan.plan?.status}`} week={week} hasPlan={plan.plan?.status === "confirmed"} />}
 			{tab === "plan" && (plan && today && plan.week_start === week ? <PlanWeek view={plan} today={today} onConfirm={confirm} confirming={confirming} /> : <Skeleton className="h-64" />)}
 			{tab === "groceries" && (list === undefined ? <Skeleton className="h-64" /> : <GroceryChecklist list={list} onChange={setList} />)}
 			{tab === "recipes" && (recipes ? <RecipeList recipes={recipes} /> : <Skeleton className="h-64" />)}

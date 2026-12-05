@@ -6,6 +6,8 @@ import { MEAL_SLOTS, mealRules } from "../../shared/meals";
 import { isoDate } from "../../shared/life";
 import { localToday } from "../lib/life/store";
 import { apifyConfig } from "../lib/meals/ah";
+import { dayStatus, deleteLog, draftSessions, getSession, listBatches, listSessions, logMeal, recordBatch, saveSessions } from "../lib/meals/cooking";
+import { getPlan } from "../lib/meals/plans";
 import { groceryDecorator } from "../lib/meals/grocery";
 import { collectImport, importState, searchLive, searchProducts, startImport } from "../lib/meals/products";
 import { targetFor } from "../lib/meals/nutrition";
@@ -188,4 +190,71 @@ meals.post("/products/import", async (c) => {
 	const s = await importState(c.env.DB);
 	if (s?.status === "running") return c.json(await collectImport(c.env.DB, cfg, s));
 	return c.json(await startImport(c.env.DB, cfg));
+});
+
+// --- Cooking and the meal log ----------------------------------------------
+
+const dateParam = async (c: Context<Env>) => {
+	const d = c.req.query("date");
+	return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : await localToday(c.env.DB);
+};
+
+meals.get("/meals/day", async (c) => c.json(await dayStatus(c.env.DB, await dateParam(c))));
+
+/** One-tap log: a planned meal eaten or skipped (or an off-plan one with macros). */
+meals.post("/meal-logs", async (c) => {
+	const b = await body(
+		c,
+		z.object({
+			date: isoDate,
+			slot: z.enum(MEAL_SLOTS),
+			status: z.enum(["eaten", "skipped"]).default("eaten"),
+			portions: z.number().min(0.25).max(5).optional(),
+			description: z.string().max(200).nullish(),
+			kcal: z.number().min(0).max(5000).nullish(),
+		}),
+	);
+	if (b instanceof Response) return b;
+	const r = await logMeal(c.env.DB, { ...b, macros: b.kcal != null ? { kcal: b.kcal } : null, accuracy: b.kcal != null ? "user" : undefined });
+	if ("error" in r) return c.json({ error: r.error }, 400);
+	return c.json(await dayStatus(c.env.DB, b.date));
+});
+
+meals.delete("/meal-logs/:id", async (c) => {
+	const l = await c.env.DB.prepare("SELECT date FROM meal_logs WHERE id = ?").bind(c.req.param("id")).first<{ date: string }>();
+	if (!l || !(await deleteLog(c.env.DB, c.req.param("id")))) return c.json({ error: "Not found." }, 404);
+	return c.json(await dayStatus(c.env.DB, l.date));
+});
+
+meals.get("/cook-sessions", async (c) => {
+	const found = await getPlan(c.env.DB, await weekOf(c));
+	return c.json(found ? await listSessions(c.env.DB, found.plan.id) : []);
+});
+
+/** A session with its recipes, for cooking mode. */
+meals.get("/cook-sessions/:id", async (c) => {
+	const s = await getSession(c.env.DB, c.req.param("id"));
+	if (!s) return c.json({ error: "Not found." }, 404);
+	const recipes = (await Promise.all(s.items.map((i) => getRecipe(c.env.DB, i.recipe_id)))).filter(Boolean);
+	return c.json({ ...s, recipes });
+});
+
+/** Schedule (or reschedule) the week's cook sessions with the default rules. */
+meals.post("/cook-sessions", async (c) => {
+	const ws = await weekOf(c);
+	const d = await draftSessions(c.env.DB, ws);
+	if (!d) return c.json({ error: "No plan for that week." }, 404);
+	return c.json((await saveSessions(c.env.DB, d.planId, d.drafts)).sessions);
+});
+
+meals.get("/batches", async (c) => c.json(await listBatches(c.env.DB, { inStock: c.req.query("all") !== "1" })));
+
+meals.post("/batches", async (c) => {
+	const b = await body(
+		c,
+		z.object({ recipe_id: z.string().min(1), cooked_on: isoDate, portions: z.number().int().min(1).max(30).optional(), freeze: z.number().int().min(0).max(30).optional(), cooked_grams: z.number().min(50).max(20000).nullish() }),
+	);
+	if (b instanceof Response) return b;
+	const r = await recordBatch(c.env.DB, b);
+	return "error" in r ? c.json({ error: r.error }, 400) : c.json(r);
 });
