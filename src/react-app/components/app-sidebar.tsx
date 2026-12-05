@@ -1,4 +1,4 @@
-import { Brain, CalendarCheck, CalendarDays, Goal, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Wallet } from "lucide-react";
+import { Brain, CalendarCheck, CalendarDays, Goal, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Utensils, Wallet } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -22,6 +22,7 @@ export const NAV = [
 	{ path: "/calendar", title: "Calendar", icon: CalendarDays },
 	{ path: "/habits", title: "Habits", icon: ListChecks },
 	{ path: "/goals", title: "Goals", icon: Goal },
+	{ path: "/meals", title: "Meals", icon: Utensils },
 	{ path: "/transactions", title: "Transactions", icon: ReceiptText },
 	{ path: "/subscriptions", title: "Subscriptions", icon: CalendarClock },
 	{ path: "/budgets", title: "Budgets", icon: PiggyBank },
@@ -36,6 +37,7 @@ const SECTION_OF: Record<string, (typeof SECTIONS)[number]> = {
 	"/calendar": "Life",
 	"/habits": "Life",
 	"/goals": "Life",
+	"/meals": "Life",
 	"/transactions": "Money",
 	"/subscriptions": "Money",
 	"/budgets": "Money",

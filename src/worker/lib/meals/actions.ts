@@ -4,7 +4,10 @@
 import { z } from "zod";
 import { MEAL_SLOTS, mealRules } from "../../../shared/meals";
 import { action, recordAction, type ActionContext, type ActionResult } from "../ai-actions";
+import { addDays } from "../life/dates";
 import { localToday } from "../life/store";
+import { groceryDecorator } from "./grocery";
+import { confirmPlan, getGroceryList, getPlan, planView, savePlan, setSlot, toWeekStart, type SlotInput } from "./plans";
 import { toGrams } from "./macros";
 import {
 	addBodyMetric,
@@ -273,4 +276,132 @@ export const MEAL_ACTIONS = [
 	}),
 ];
 
-export const MEAL_ACTION_NAMES = MEAL_ACTIONS.map((a) => a.name);
+
+// ---------------------------------------------------------------------------
+// Weekly plan
+
+const slotInput = z.object({
+	date,
+	slot: z.enum(MEAL_SLOTS),
+	recipe: z.string().optional().describe("Recipe id or title; omit for eating out or nothing planned"),
+	kind: z.enum(["recipe", "out", "free"]).optional().describe("Default 'recipe' when recipe is given, else 'free'"),
+	portions: z.number().positive().max(4).optional().describe("Portions eaten in this meal (default 1)"),
+	location: z.enum(["home", "office"]).optional().describe("'office' for a lunch eaten at work (needs a lunchbox-friendly recipe)"),
+	kcal_est: z.number().min(0).max(4000).optional().describe("For eating out: estimated kcal"),
+	note: z.string().max(200).optional(),
+});
+
+async function resolveSlots(db: D1Database, slots: z.infer<typeof slotInput>[]): Promise<{ slots: SlotInput[] } | { error: string }> {
+	const out: SlotInput[] = [];
+	const missing: string[] = [];
+	for (const s of slots) {
+		const kind = s.kind ?? (s.recipe ? "recipe" : "free");
+		let recipe_id: string | null = null;
+		if (kind === "recipe") {
+			const r = s.recipe ? await findRecipe(db, s.recipe) : null;
+			if (!r) {
+				missing.push(s.recipe ?? `${s.date} ${s.slot}`);
+				continue;
+			}
+			recipe_id = r.id;
+		}
+		out.push({ date: s.date, slot: s.slot, kind, recipe_id, portions: s.portions ?? 1, location: kind === "out" ? "out" : (s.location ?? "home"), kcal_est: s.kcal_est ?? null, note: s.note ?? null });
+	}
+	return missing.length ? { error: `Unknown recipes: ${[...new Set(missing)].join(", ")}. Save them with save_recipe first, or use search_recipes for ids.` } : { slots: out };
+}
+
+/** Plan row and all its slots (and its grocery lists), for undo. */
+async function planSnapshot(db: D1Database, weekStart: string): Promise<RowSnapshot> {
+	const plans = await selectRows(db, "meal_plans", "week_start", [weekStart]);
+	if (!plans.length) return snap({ restore: [], remove: [], clear: [] });
+	const id = String(plans[0].id);
+	const lists = await selectRows(db, "grocery_lists", "plan_id", [id]);
+	const items = await selectRows(db, "grocery_items", "list_id", lists.map((l) => String(l.id)));
+	return snap({
+		clear: [{ table: "meal_slots", column: "plan_id", value: id }, ...lists.map((l) => ({ table: "grocery_items" as const, column: "list_id", value: String(l.id) }))],
+		restore: [{ table: "meal_plans", rows: plans }, { table: "meal_slots", rows: await selectRows(db, "meal_slots", "plan_id", [id]) }, { table: "grocery_lists", rows: lists }, { table: "grocery_items", rows: items }],
+		remove: [],
+	});
+}
+
+/** After a change: the plan's new totals and warnings, short. */
+async function planFeedback(db: D1Database, weekStart: string) {
+	const v = await planView(db, weekStart);
+	return {
+		days: v.days.map((d) => ({ date: d.date, planned_kcal: d.planned?.kcal ?? 0, target_kcal: d.target?.kcal, planned_protein_g: d.planned?.protein_g ?? 0, target_protein_g: d.target?.protein_g })),
+		warnings: v.warnings.length ? v.warnings.map((w) => `${w.date ? `${w.date}${w.slot ? ` ${w.slot}` : ""}: ` : ""}${w.message}`) : undefined,
+	};
+}
+
+export const PLAN_ACTIONS = [
+	action({
+		name: "propose_meal_plan",
+		description:
+			"Write the week's meal plan as a draft: all slots at once (breakfast, lunch and dinner every day, snacks where needed), or only some days with replace_dates. Batch cooking: use the same recipe in several slots (up to the batch repeat limit) so it is cooked once. Fit each day to the targets, use office lunches for lunchbox-friendly recipes, and mark calendar dinners out as kind 'out'. Returns per-day totals and rule warnings; fix warnings that matter, then show the user the plan.",
+		inputSchema: z.object({
+			week: date.describe("Any date in the week (weeks start Monday)"),
+			slots: z.array(slotInput).min(1).max(40),
+			replace_dates: z.array(date).optional().describe("Only replace these dates' slots and keep the rest"),
+			notes: z.string().max(500).optional(),
+		}),
+		async execute(q, ctx) {
+			const ws = toWeekStart(q.week);
+			const resolved = await resolveSlots(ctx.db, q.slots);
+			if ("error" in resolved) return { ok: false, error: resolved.error };
+			const outside = resolved.slots.filter((s) => s.date < ws || s.date > addDays(ws, 6));
+			if (outside.length) return { ok: false, error: `Dates outside the week of ${ws}: ${[...new Set(outside.map((s) => s.date))].join(", ")}.` };
+			const before = await planSnapshot(ctx.db, ws);
+			const existed = before.restore.length > 0;
+			const id = await savePlan(ctx.db, ws, resolved.slots, { notes: q.notes, onlyDates: q.replace_dates, by: "ai" });
+			if (!existed) before.remove.push({ table: "meal_plans", ids: [id] });
+			const n = resolved.slots.filter((s) => s.kind === "recipe").length;
+			const summary = `${q.replace_dates ? `Re-planned ${q.replace_dates.length} day(s)` : "Drafted the meal plan"} for the week of ${ws} (${n} planned meals)`;
+			return done(ctx, "propose_meal_plan", summary, before, await planFeedback(ctx.db, ws));
+		},
+	}),
+	action({
+		name: "set_meal_slot",
+		description:
+			"Change one meal in the plan: swap the recipe, change portions, move a lunch to the office, mark it eaten out (kind 'out' with kcal_est), or clear it (kind 'free'). For 'I'm having dinner out on Friday' use kind 'out', then rebalance the other days if the freed portion or the extra kcal matter.",
+		inputSchema: slotInput,
+		async execute(q, ctx) {
+			const ws = toWeekStart(q.date);
+			const resolved = await resolveSlots(ctx.db, [q]);
+			if ("error" in resolved) return { ok: false, error: resolved.error };
+			const before = await planSnapshot(ctx.db, ws);
+			const existed = before.restore.length > 0;
+			const old = (await getPlan(ctx.db, ws))?.slots.find((s) => s.date === q.date && s.slot === q.slot);
+			await setSlot(ctx.db, ws, resolved.slots[0]);
+			if (!existed) before.remove.push({ table: "meal_plans", ids: [(await getPlan(ctx.db, ws))!.plan.id] });
+			const s = resolved.slots[0];
+			const what = s.kind === "out" ? "eating out" : s.kind === "free" ? "nothing planned" : `"${(await getRecipe(ctx.db, s.recipe_id!))?.title}"${s.portions !== 1 ? ` ×${s.portions}` : ""}${s.location === "office" ? " at the office" : ""}`;
+			const freed = old?.kind === "recipe" && old.recipe_id && old.recipe_id !== s.recipe_id ? (await getRecipe(ctx.db, old.recipe_id))?.title : undefined;
+			return done(ctx, "set_meal_slot", `${q.date} ${q.slot}: ${what}`, before, {
+				...(await planFeedback(ctx.db, ws)),
+				freed_portion: freed ? `${old!.portions} portion(s) of "${freed}" no longer planned: move to another slot, freeze it, or reduce the batch.` : undefined,
+			});
+		},
+	}),
+	action({
+		name: "confirm_meal_plan",
+		description: "Confirm the week's plan when the user agrees to it. Builds the grocery list (amounts for all planned portions minus what's in the pantry). Re-run after changes to refresh the list.",
+		inputSchema: z.object({ week: date.describe("Any date in the week") }),
+		async execute(q, ctx) {
+			const ws = toWeekStart(q.week);
+			const before = await planSnapshot(ctx.db, ws);
+			if (!before.restore.length) return { ok: false, error: `No plan for the week of ${ws}.` };
+			const hadList = before.restore.some((r) => r.table === "grocery_lists" && r.rows.length);
+			const res = await confirmPlan(ctx.db, ws, await groceryDecorator(ctx.db));
+			if (!res) return { ok: false, error: `No plan for the week of ${ws}.` };
+			if (!hadList) before.remove.push({ table: "grocery_lists", ids: [res.list_id] });
+			const list = await getGroceryList(ctx.db, res.list_id);
+			return done(ctx, "confirm_meal_plan", `Confirmed the plan for the week of ${ws}; grocery list has ${list?.items.length ?? 0} items`, before, {
+				list_id: res.list_id,
+				estimated_total: list?.estimated_total ?? undefined,
+				budget: list?.budget ?? undefined,
+			});
+		},
+	}),
+];
+
+export const ALL_MEAL_ACTIONS = [...MEAL_ACTIONS, ...PLAN_ACTIONS];

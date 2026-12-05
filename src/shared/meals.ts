@@ -135,3 +135,152 @@ export const nutritionRule = z.object({
 	tolerance: z.number().min(0).max(0.5).default(0.1),
 });
 export type NutritionRule = z.infer<typeof nutritionRule>;
+
+// ---------------------------------------------------------------------------
+// Profile, recipes, plans and lists (API shapes)
+
+export interface MealProfile {
+	height_cm: number | null;
+	birth_year: number | null;
+	sex: "male" | "female" | null;
+	activity: "sedentary" | "light" | "moderate" | "active" | "very_active" | null;
+	diet: string[];
+	allergies: string[];
+	dislikes: string[];
+	rules: MealRules;
+	grocery_budget_week: number | null;
+	updated_at: string | null;
+}
+
+export interface RecipeMacros {
+	total: Macros;
+	per_portion: Macros;
+	/** Raw weight of all ingredients. */
+	total_grams: number;
+	/** Ingredients without full nutrition data (counted as 0 where unknown). */
+	incomplete: string[];
+}
+
+export interface RecipeStep {
+	text: string;
+	minutes?: number;
+}
+
+export interface Recipe {
+	id: string;
+	title: string;
+	description: string | null;
+	servings: number;
+	prep_minutes: number | null;
+	cook_minutes: number | null;
+	total_minutes: number | null;
+	steps: RecipeStep[];
+	tags: string[];
+	meal_types: string[];
+	equipment: string[];
+	freezer_friendly: boolean;
+	lunchbox_friendly: boolean;
+	fridge_days: number | null;
+	source: "ai" | "user";
+	rating: number | null;
+	notes: string | null;
+	archived: boolean;
+	ingredients: {
+		ingredient_id: string;
+		name: string;
+		grams: number;
+		display_qty: string | null;
+		note: string | null;
+		optional: boolean;
+		source: Ingredient["source"];
+		processed: Ingredient["processed"];
+	}[];
+	macros: RecipeMacros;
+	/** NEVO credit when any ingredient's values come from NEVO (RIVM's terms). */
+	nutrition_source: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface PlanSlot {
+	date: string;
+	slot: MealSlot;
+	kind: "recipe" | "batch" | "out" | "free";
+	recipe_id: string | null;
+	batch_id?: string | null;
+	portions: number;
+	location: "home" | "office" | "out";
+	kcal_est: number | null;
+}
+
+export interface CalendarHint {
+	date: string;
+	slot: MealSlot;
+	reason: string;
+	kind: "out" | "away";
+}
+
+export interface PlanWarning {
+	date?: string;
+	slot?: MealSlot;
+	recipe?: string;
+	message: string;
+}
+
+export interface MealPlan {
+	id: string;
+	week_start: string;
+	status: "draft" | "confirmed" | "closed";
+	budget: number | null;
+	goal_ids: string;
+	notes: string | null;
+	created_by: "user" | "ai";
+	confirmed_at: string | null;
+	closed_at: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface MealSlotRow extends PlanSlot {
+	id: string;
+	plan_id: string;
+	note: string | null;
+	sort_order: number;
+}
+
+export interface PlanView {
+	week_start: string;
+	plan: MealPlan | null;
+	slots: (MealSlotRow & { recipe_title: string | null; per_portion: Macros | null; total_minutes: number | null })[];
+	days: { date: string; target: NutritionTarget | null; planned: (Macros & { estimated: boolean }) | null; office_lunch: boolean }[];
+	calendar: CalendarHint[];
+	warnings: PlanWarning[];
+	budget: number | null;
+}
+
+export interface GroceryList {
+	id: string;
+	plan_id: string | null;
+	store: "ah";
+	status: "open" | "done";
+	budget: number | null;
+	estimated_total: number | null;
+	created_at: string;
+	completed_at: string | null;
+}
+
+export interface GroceryItem {
+	id: string;
+	list_id: string;
+	ingredient_id: string | null;
+	product_id: string | null;
+	name: string;
+	grams_needed: number | null;
+	packs: number | null;
+	section: string | null;
+	est_price: number | null;
+	checked: number;
+	note: string | null;
+	sort_order: number;
+}
+

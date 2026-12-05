@@ -3,7 +3,7 @@
 // shows its result at a glance (bars, deltas, transaction rows) instead of a
 // JSON dump. Unknown tools or result shapes fall back to the raw view.
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, CalendarDays, CalendarPlus, CalendarX, ChevronRight, CircleCheck, Flame, Loader2, ReceiptText, Scale, Store, Target, Undo2, Utensils, Wallet, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarClock, CalendarDays, CalendarPlus, CalendarX, ChevronRight, CircleCheck, Flame, Loader2, ReceiptText, Scale, ShoppingCart, Store, Target, Undo2, Utensils, Wallet, Wrench } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { undoAiAction } from "@/api";
@@ -45,6 +45,11 @@ const TOOL_LABELS: Record<string, string> = {
 	add_ingredient: "Added ingredient",
 	save_recipe: "Saved recipe",
 	rate_recipe: "Updated recipe",
+	meal_plan: "Meal plan",
+	grocery_list: "Grocery list",
+	propose_meal_plan: "Drafted meal plan",
+	set_meal_slot: "Changed a meal",
+	confirm_meal_plan: "Confirmed meal plan",
 };
 
 const TOOL_ICONS: Record<string, typeof Wrench> = {
@@ -77,6 +82,11 @@ const TOOL_ICONS: Record<string, typeof Wrench> = {
 	add_ingredient: Utensils,
 	save_recipe: Utensils,
 	rate_recipe: Utensils,
+	meal_plan: CalendarDays,
+	grocery_list: ShoppingCart,
+	propose_meal_plan: CalendarPlus,
+	set_meal_slot: Utensils,
+	confirm_meal_plan: ShoppingCart,
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results are JSON from the worker */
@@ -359,7 +369,7 @@ function Budgets({ o, cur }: { o: Out; cur: string }) {
 // ---------------------------------------------------------------------------
 // Calendar, habits and goals
 
-const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit", "update_meal_profile", "log_weight", "set_nutrition_targets", "add_ingredient", "save_recipe", "rate_recipe"]);
+const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit", "update_meal_profile", "log_weight", "set_nutrition_targets", "add_ingredient", "save_recipe", "rate_recipe", "propose_meal_plan", "set_meal_slot", "confirm_meal_plan"]);
 
 /** A change the assistant made, with an Undo button. */
 function ActionCard({ name, running, out, errorText }: { name: string; running: boolean; out: Out; errorText?: string }) {

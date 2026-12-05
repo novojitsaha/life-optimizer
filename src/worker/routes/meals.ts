@@ -5,7 +5,9 @@ import { z } from "zod";
 import { MEAL_SLOTS, mealRules } from "../../shared/meals";
 import { isoDate } from "../../shared/life";
 import { localToday } from "../lib/life/store";
+import { groceryDecorator } from "../lib/meals/grocery";
 import { targetFor } from "../lib/meals/nutrition";
+import { confirmPlan, listForWeek, planView, setSlot, toWeekStart } from "../lib/meals/plans";
 import { addBodyMetric, bodyMetrics, getProfile, getRecipe, latestWeight, listTargets, searchIngredients, searchRecipes, setTarget, setupGaps, updateProfile, updateRecipe } from "../lib/meals/store";
 
 type Env = { Bindings: Cloudflare.Env };
@@ -114,4 +116,48 @@ meals.patch("/recipes/:id", async (c) => {
 	if (b instanceof Response) return b;
 	const ok = await updateRecipe(c.env.DB, c.req.param("id"), b);
 	return ok ? c.json(await getRecipe(c.env.DB, c.req.param("id"))) : c.json({ error: "Not found." }, 404);
+});
+
+// --- Weekly plans and grocery lists --------------------------------------------
+
+const weekOf = async (c: Context<Env>) => {
+	const w = c.req.query("week");
+	return toWeekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : await localToday(c.env.DB));
+};
+
+meals.get("/meal-plans", async (c) => c.json(await planView(c.env.DB, await weekOf(c))));
+
+meals.put("/meal-plans/slots", async (c) => {
+	const b = await body(
+		c,
+		z.object({
+			date: isoDate,
+			slot: z.enum(MEAL_SLOTS),
+			kind: z.enum(["recipe", "out", "free"]),
+			recipe_id: z.string().nullish(),
+			portions: z.number().positive().max(4).default(1),
+			location: z.enum(["home", "office"]).default("home"),
+			kcal_est: z.number().min(0).max(4000).nullish(),
+			note: z.string().max(200).nullish(),
+		}),
+	);
+	if (b instanceof Response) return b;
+	if (b.kind === "recipe" && !(b.recipe_id && (await getRecipe(c.env.DB, b.recipe_id)))) return c.json({ error: "Pick a recipe." }, 400);
+	await setSlot(c.env.DB, toWeekStart(b.date), b);
+	return c.json(await planView(c.env.DB, toWeekStart(b.date)));
+});
+
+meals.post("/meal-plans/confirm", async (c) => {
+	const ws = await weekOf(c);
+	const r = await confirmPlan(c.env.DB, ws, await groceryDecorator(c.env.DB));
+	return r ? c.json(r) : c.json({ error: "No plan for that week." }, 404);
+});
+
+meals.get("/grocery-lists", async (c) => c.json(await listForWeek(c.env.DB, await weekOf(c))));
+
+meals.patch("/grocery-items/:id", async (c) => {
+	const b = await body(c, z.object({ checked: z.boolean() }));
+	if (b instanceof Response) return b;
+	const r = await c.env.DB.prepare("UPDATE grocery_items SET checked = ? WHERE id = ?").bind(b.checked ? 1 : 0, c.req.param("id")).run();
+	return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "Not found." }, 404);
 });
