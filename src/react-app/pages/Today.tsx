@@ -1,5 +1,5 @@
 // One day at a glance: tick today's habits, see the day's events and the
-// goals that need attention. Defaults to today; ?date= shows another day.
+// goals that need attention, and log the day's meals. Defaults to today; ?date= shows another day.
 import { CalendarDays, ChevronLeft, ChevronRight, Flame, Plus, Sparkles, Target } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
 import { HabitForm } from "@/components/life/habit-form";
+import { MealsToday } from "@/components/meals/meals-today";
 import { Button } from "@/components/life/ui";
 import { toWall } from "@/lib/dates";
 import { optimistic, saveHabitChange } from "@/lib/habits";
@@ -148,6 +149,7 @@ export function Today({ params }: { params: URLSearchParams }) {
 					</Card>
 
 					<div className="grid gap-4 md:gap-5">
+						<MealsToday date={day.date} future={day.date > day.today} />
 						<Card>
 							<CardHeader>
 								<CardTitle className="flex items-center gap-2">

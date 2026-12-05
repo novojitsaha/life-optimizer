@@ -284,3 +284,68 @@ export interface GroceryItem {
 	sort_order: number;
 }
 
+
+// ---------------------------------------------------------------------------
+// Cooking and the meal log
+
+export interface CookItem {
+	recipe_id: string;
+	title: string;
+	/** Portions to cook for the planned slots. */
+	portions: number;
+	/** Of those, portions to freeze because they're eaten after the fridge limit. */
+	freeze: number;
+	minutes: number;
+	/** Minutes after the session start to begin this recipe. */
+	start_offset: number;
+	first_use: string;
+	last_use: string;
+}
+
+export interface CookSession {
+	id: string;
+	plan_id: string;
+	event_id: string | null;
+	date: string;
+	start_time: string;
+	minutes: number;
+	items: CookItem[];
+	status: "planned" | "done" | "skipped";
+}
+
+export interface Batch {
+	id: string;
+	recipe_id: string | null;
+	plan_id: string | null;
+	event_id: string | null;
+	title: string;
+	cooked_on: string;
+	portions: number;
+	portions_left: number;
+	grams_per_portion: number | null;
+	kcal: number | null;
+	protein_g: number | null;
+	carbs_g: number | null;
+	fat_g: number | null;
+	fiber_g: number | null;
+	storage: "fridge" | "freezer";
+	use_by: string | null;
+	notes: string | null;
+}
+
+export interface DaySlot {
+	slot: MealSlot;
+	planned: (MealSlotRow & { title: string | null; per_portion: Macros | null; minutes: number | null }) | null;
+	logs: MealLog[];
+}
+
+export interface DayStatus {
+	date: string;
+	target: NutritionTarget | null;
+	eaten: Macros;
+	remaining: Macros | null;
+	/** Eaten plus what's still planned and not logged. */
+	projected: Macros;
+	slots: DaySlot[];
+	cook_sessions: CookSession[];
+}
