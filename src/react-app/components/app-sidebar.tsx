@@ -56,8 +56,8 @@ export function AppSidebar({ path }: { path: string }) {
 									<Wallet className="size-4" />
 								</div>
 								<div className="grid leading-tight">
-									<span className="font-semibold tracking-tight">Personal Finance</span>
-									<span className="text-xs text-muted-foreground">Your money, explained</span>
+									<span className="font-semibold tracking-tight">Life Optimizer</span>
+									<span className="text-xs text-muted-foreground">Money, time and habits</span>
 								</div>
 							</a>
 						</SidebarMenuButton>
