@@ -29,7 +29,7 @@ import type {
 	HabitWithStats,
 	Occurrence,
 } from "../shared/life";
-import type { Batch, CookSession, DayStatus, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "../shared/meals";
+import type { Batch, CookSession, DayStatus, PantryStatus, Receipt, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "../shared/meals";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, init);
@@ -146,5 +146,14 @@ export const getCookSessions = (week: string) => request<CookSession[]>(`/api/co
 export const getCookSession = (id: string) => request<CookSession & { recipes: Recipe[] }>(`/api/cook-sessions/${id}`);
 export const scheduleCookSessions = (week: string) => send<CookSession[]>("POST", `/api/cook-sessions?${qs({ week })}`);
 export const recordBatch = (body: { recipe_id: string; cooked_on: string; portions?: number; freeze?: number; cooked_grams?: number | null }) => send<{ batches: Batch[]; linked_slots: number }>("POST", "/api/batches", body);
+export const getPantry = () => request<PantryStatus & { today: string }>("/api/pantry");
+export const updatePantryItem = (id: string, body: { quantity?: number; location?: "pantry" | "fridge" | "freezer"; use_by?: string | null }) => send<{ ok: true }>("PATCH", `/api/pantry/${id}`, body);
+export const listReceipts = () => request<Receipt[]>("/api/receipts");
+export const deleteReceipt = (id: string) => send<{ ok: true }>("DELETE", `/api/receipts/${id}`);
+export async function uploadReceipt(file: File): Promise<Receipt> {
+	const form = new FormData();
+	form.set("file", file);
+	return request<Receipt>("/api/receipts", { method: "POST", body: form });
+}
 export const listRecipes = (params: { q?: string; meal_type?: string } = {}) => request<Recipe[]>(`/api/recipes?${qs(params)}`);
 export const updateRecipe = (id: string, body: { rating?: number | null; archived?: boolean; notes?: string | null }) => send<Recipe>("PATCH", `/api/recipes/${id}`, body);

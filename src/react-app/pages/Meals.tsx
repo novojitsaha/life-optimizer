@@ -1,4 +1,4 @@
-// Meals: the week's plan, its grocery list and the recipe library. Planning
+// Meals: the week's plan, its grocery list, the pantry and the recipe library. Planning
 // and recipe writing happen in the chat; this page shows the result and lets
 // the user confirm the plan and tick off groceries.
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
@@ -12,16 +12,17 @@ import { PageHeader } from "@/components/page-header";
 import { Button, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
 import { CookSessions } from "@/components/meals/cook-sessions";
 import { GroceryChecklist } from "@/components/meals/grocery-checklist";
+import { PantryView } from "@/components/meals/pantry-view";
 import { PlanWeek } from "@/components/meals/plan-week";
 import { RecipeList } from "@/components/meals/recipe-list";
 import { addDays, shortDate, weekStart } from "@/lib/dates";
 import { href, navigate } from "@/router";
 
-type Tab = "plan" | "groceries" | "recipes";
+type Tab = "plan" | "groceries" | "pantry" | "recipes";
 type List = (GroceryList & { items: GroceryItem[] }) | null;
 
 export function Meals({ params }: { params: URLSearchParams }) {
-	const tab = (["plan", "groceries", "recipes"].includes(params.get("tab") ?? "") ? params.get("tab") : "plan") as Tab;
+	const tab = (["plan", "groceries", "pantry", "recipes"].includes(params.get("tab") ?? "") ? params.get("tab") : "plan") as Tab;
 	const [today, setToday] = useState<string | null>(null);
 	const [setup, setSetup] = useState<string[]>([]);
 	const week = params.get("week") ?? (today ? weekStart(today) : null);
@@ -70,6 +71,9 @@ export function Meals({ params }: { params: URLSearchParams }) {
 					<SegmentedControlItem value="groceries" className={segmentedItemClass}>
 						Groceries
 					</SegmentedControlItem>
+					<SegmentedControlItem value="pantry" className={segmentedItemClass}>
+						Pantry
+					</SegmentedControlItem>
 					<SegmentedControlItem value="recipes" className={segmentedItemClass}>
 						Recipes
 					</SegmentedControlItem>
@@ -83,7 +87,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 					</a>
 				</p>
 			)}
-			{tab !== "recipes" && week && (
+			{(tab === "plan" || tab === "groceries") && week && (
 				<div className="flex items-center gap-2">
 					<Button variant="outline" size="icon" aria-label="Previous week" onClick={() => go({ week: addDays(week, -7) })}>
 						<ChevronLeft />
@@ -104,6 +108,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 			{tab === "plan" && week && plan?.week_start === week && <CookSessions key={`${week}|${plan.plan?.status}`} week={week} hasPlan={plan.plan?.status === "confirmed"} />}
 			{tab === "plan" && (plan && today && plan.week_start === week ? <PlanWeek view={plan} today={today} onConfirm={confirm} confirming={confirming} /> : <Skeleton className="h-64" />)}
 			{tab === "groceries" && (list === undefined ? <Skeleton className="h-64" /> : <GroceryChecklist list={list} onChange={setList} />)}
+			{tab === "pantry" && <PantryView />}
 			{tab === "recipes" && (recipes ? <RecipeList recipes={recipes} /> : <Skeleton className="h-64" />)}
 		</div>
 	);
