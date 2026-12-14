@@ -4,7 +4,10 @@
 
 Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudflare. Upload your bank statements, plan your week, track habits and goals, and plan meals, then ask the assistant things like *"Which subscriptions went up?"* or *"Plan my dinners around my calendar this week."* It comes as a web app and a native iOS and Android app.
 
-![Dashboard](docs/screenshots/dashboard.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png" />
+  <img src="docs/screenshots/home.png" alt="Home dashboard: habits, meals, money and goals for the day, and what needs attention across every module" />
+</picture>
 
 ## Features
 
@@ -16,6 +19,10 @@ Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudfl
 - 🏠 **Home.** One page with the day's habits, meals and plan, what needs attention across every module, money and goals at a glance, and accent color themes.
 - 🔒 **Private by design.** One user, your own Cloudflare account, behind Cloudflare Access. AI cost is tracked per feature.
 
+<p>
+  <img src="docs/screenshots/dashboard.png" width="49%" alt="Money overview" />
+  <img src="docs/screenshots/themes.png" width="49%" alt="Accent color themes, here teal" />
+</p>
 <p>
   <img src="docs/screenshots/chat.png" width="49%" alt="Chat" />
   <img src="docs/screenshots/subscriptions.png" width="49%" alt="Subscriptions" />
