@@ -17,7 +17,9 @@ const OUT = new URL("../docs/screenshots/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 const shots = [
-	{ file: "home.png", path: "/#/", size: [1280, 1500] },
+	{ file: "home.png", path: "/#/", size: [1280, 1440] },
+	{ file: "home-dark.png", path: "/#/", size: [1280, 1440], dark: true },
+	{ file: "home-mobile.png", path: "/#/", size: [390, 2400] },
 	{ file: "dashboard.png", path: "/#/money?period=2026-10", size: [1280, 2300] },
 	{ file: "dashboard-dark.png", path: "/#/money?period=2026-10", size: [1280, 2300], dark: true },
 	{ file: "transactions.png", path: "/#/transactions?month=2026-10&merchant=albert%20heijn,jumbo", size: [1280, 1250] },
