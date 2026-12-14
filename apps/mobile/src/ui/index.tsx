@@ -1,5 +1,6 @@
 // The app's small component kit: plain React Native views styled with the web
 // app's colours, so every screen looks like one app in light and dark mode.
+import { router } from "expo-router";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { type ReactNode, useState } from "react";
 import {
@@ -390,7 +391,10 @@ export function ErrorBox({ error, onRetry }: { error: Error; onRetry?: () => voi
 			<Txt variant="small" muted>
 				{error.message}
 			</Txt>
-			{onRetry && <Button title="Retry" variant="secondary" small onPress={onRetry} style={{ alignSelf: "flex-start" }} />}
+			<View style={{ flexDirection: "row", gap: 8 }}>
+				{onRetry && <Button title="Retry" variant="secondary" small onPress={onRetry} />}
+				{/Settings/.test(error.message) && <Button title="Open settings" small onPress={() => router.push("/more/settings")} />}
+			</View>
 		</Card>
 	);
 }

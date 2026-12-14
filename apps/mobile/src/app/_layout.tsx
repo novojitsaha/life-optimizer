@@ -1,3 +1,4 @@
+import "@/polyfills";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import * as SplashScreen from "expo-splash-screen";
