@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { FileUp, Layers, Loader2, Trash2, CircleAlert, CircleCheck, FileText } from "lucide-react";
+import { FileUp, Layers, Loader2, Trash2, CircleAlert, CircleCheck, FileText, ListChecks } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,6 +15,7 @@ import { deleteStatement, getStatement, listStatements, uploadStatement } from "
 import { formatDate, money } from "@/format";
 import { PdfError, preparePdf } from "@/pdf";
 import { cn } from "@/lib/utils";
+import { href, navigate } from "@/router";
 import type { Statement, StatementWithTransactions, Transaction } from "../../shared/api";
 
 const POLL_MS = 2500;
@@ -50,6 +51,7 @@ export function Statements() {
 		};
 	}, []);
 	const busy = statements?.some((s) => s.status === "uploaded" || s.status === "processing") ?? false;
+	const toReview = statements?.filter((s) => s.status === "review") ?? [];
 	useEffect(() => {
 		if (!busy) return;
 		const t = setInterval(() => void refresh(), POLL_MS);
@@ -96,7 +98,9 @@ export function Statements() {
 			{
 				accessorKey: "transaction_count",
 				header: ({ column }) => <SortHeader column={column} title="Transactions" align="right" />,
-				cell: ({ row }) => <div className="text-right tabular-nums">{row.original.status === "done" ? row.original.transaction_count : "—"}</div>,
+				cell: ({ row }) => (
+					<div className="text-right tabular-nums">{row.original.status === "done" || row.original.status === "review" ? row.original.transaction_count : "—"}</div>
+				),
 				meta: { className: "text-right" },
 			},
 			{
@@ -141,10 +145,25 @@ export function Statements() {
 				className="animate-none"
 			/>
 			<Upload onUploaded={refresh} />
+			{toReview.length > 0 && (
+				<Alert className="animate-rise">
+					<ListChecks />
+					<AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<span className="mr-auto">
+							{toReview.length === 1
+								? `${toReview[0].filename} is analyzed. Check its categories, then confirm to save its transactions.`
+								: `${toReview.length} statements are analyzed. Check their categories, then confirm to save their transactions.`}
+						</span>
+						<Button size="sm" asChild>
+							<a href={href("/statements/review", { id: toReview[toReview.length - 1].id })}>Review{toReview.length > 1 ? " oldest" : ""}</a>
+						</Button>
+					</AlertDescription>
+				</Alert>
+			)}
 			<Card>
 				<CardHeader>
 					<CardTitle>Uploaded statements</CardTitle>
-					<CardDescription>Click a finished statement to see its transactions.</CardDescription>
+					<CardDescription>Click a statement to see its transactions, or to review one that's waiting.</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<DataTable
@@ -152,7 +171,7 @@ export function Statements() {
 						data={statements ?? []}
 						initialSorting={[{ id: "uploaded_at", desc: true }]}
 						initialHidden={{ uploaded_at: true }}
-						onRowClick={(s) => s.status === "done" && setSelected(s.id)}
+						onRowClick={(s) => (s.status === "done" ? setSelected(s.id) : s.status === "review" && navigate("/statements/review", { id: s.id }))}
 						empty={statements ? "No statements yet." : "Loading…"}
 					/>
 				</CardContent>
@@ -209,6 +228,12 @@ function StatusBadge({ s }: { s: Statement }) {
 					<Loader2 className="animate-spin" /> Processing
 				</Badge>
 			);
+		case "review":
+			return (
+				<Badge variant="outline" className="border-transparent bg-[color-mix(in_oklch,var(--warning)_15%,transparent)] text-warning" title="Analyzed. Check the categories, then confirm to save.">
+					<ListChecks /> Needs review
+				</Badge>
+			);
 		case "done":
 			return (
 				<Badge variant="outline" className="border-transparent bg-[color-mix(in_oklch,var(--positive)_13%,transparent)] text-positive" title={how}>
@@ -241,7 +266,7 @@ function Upload({ onUploaded }: { onUploaded: () => void }) {
 				const prepared = await preparePdf(file);
 				update(key, { state: "uploading", message: prepared.pageImages.length ? `Scanned PDF: sending ${prepared.pageImages.length} page image(s) for OCR` : undefined });
 				await uploadStatement(file, prepared);
-				update(key, { state: "done", message: "Uploaded. Progress is shown in the list below." });
+				update(key, { state: "done", message: "Uploaded. Once it's analyzed you can review the categories before anything is saved." });
 				onUploaded();
 			} catch (err) {
 				update(key, { state: "error", message: err instanceof PdfError ? `This file ${err.message}.` : (err as Error).message });

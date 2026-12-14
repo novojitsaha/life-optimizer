@@ -2,7 +2,9 @@
 //   PDF in R2 -> deterministic bank parser (bunq, Revolut) if it recognises
 //   and validates the statement; otherwise text (toMarkdown, or vision model on
 //   page images for scans) -> chunked AI extraction -> validate. Then
-//   categorize (AI, per unique merchant) -> reconcile -> dedupe insert.
+//   categorize (AI, per unique merchant) -> reconcile -> held for review.
+//   The user checks the categories, and confirming saves the transactions
+//   (dedupe insert) and refreshes the monthly digests.
 // Each step is retried independently; a failure after all retries marks the
 // statement as failed with the error message.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
@@ -12,7 +14,6 @@ import {
 	type ChunkExtraction,
 	categorizeItems,
 	chunkText,
-	dedupeHashes,
 	hasUsableText,
 	headerExcerpt,
 	mergeChunks,
@@ -21,13 +22,10 @@ import {
 	accountKey,
 	normalizeAccount,
 	overlapMatch,
-	pairNearDuplicates,
 	type StatementExtraction,
-	type StoredTransaction,
 } from "./lib/extraction";
+import { saveForReview } from "./lib/review";
 import { parseWithBankParser } from "./parsers";
-import { bumpDataVersion } from "./lib/cache";
-import { refreshDigests } from "./lib/digest";
 import { merchantKey } from "./lib/analytics";
 import { type Alias, type VariantRule, resolveMerchants } from "./lib/merchants";
 
@@ -197,93 +195,18 @@ export class StatementWorkflow extends WorkflowEntrypoint<Env, StatementParams> 
 			return own;
 		});
 
-		// 6. Reconcile, dedupe and store.
-		await step.do("save transactions", DB_RETRY, async () => {
-			const warning = [parserNote, reconcile(extraction)].filter(Boolean).join(" ") || null;
-			const hashes = await dedupeHashes(key, extraction.transactions);
-			// Stored transactions of this account in this period, for near-
-			// duplicates (same payment, date read 1-2 days differently); see
-			// pairNearDuplicates() for the rules.
-			const { results: stored } = await this.env.DB.prepare(
-				`SELECT t.id, t.date, t.amount, t.dedupe_hash, t.merchant, t.description,
-				        MIN(s.period_start) AS period_start, MAX(s.period_end) AS period_end
-				 FROM transactions t
-				 JOIN statement_transactions st ON st.transaction_id = t.id
-				 JOIN statements s ON s.id = st.statement_id
-				 WHERE s.account_key = ? AND s.id != ? AND t.date BETWEEN ? AND ?
-				 GROUP BY t.id`,
-			)
-				.bind(key, statementId, periodStart, periodEnd)
-				.all<StoredTransaction>();
-			const near = pairNearDuplicates(extraction.transactions, hashes, stored, { start: periodStart, end: periodEnd });
-			if (near.size) console.log(JSON.stringify({ event: "near_duplicates", statement: statementId, paired: near.size }));
-			const insert = this.env.DB.prepare(
-				`INSERT INTO transactions (id, statement_id, date, description, merchant, amount, currency, category, category_source, dedupe_hash)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				 ON CONFLICT (dedupe_hash) DO NOTHING`,
-			);
-			// Link this statement to each of its transactions, whether just
-			// inserted or already stored from an overlapping statement.
-			const link = this.env.DB.prepare(
-				`INSERT OR IGNORE INTO statement_transactions (statement_id, transaction_id)
-				 SELECT ?, id FROM transactions WHERE dedupe_hash = ?`,
-			);
-			const linkId = this.env.DB.prepare("INSERT OR IGNORE INTO statement_transactions (statement_id, transaction_id) VALUES (?, ?)");
-			const inserts = extraction.transactions.flatMap((t, i) => {
-				const twin = near.get(i);
-				if (twin) return [linkId.bind(statementId, twin)];
-				return [
-					insert.bind(
-						crypto.randomUUID(),
-						statementId,
-						t.date,
-						t.description,
-						t.merchant,
-						t.amount,
-						t.currency,
-						categorized[i].category,
-						categorized[i].source,
-						hashes[i],
-					),
-					link.bind(statementId, hashes[i]),
-				];
-			});
-			// One batch = one transaction, so a retry never leaves a partial insert.
-			// inserted_count is counted in SQL, so it stays right on retries too.
-			const update = this.env.DB.prepare(
-				`UPDATE statements SET status = 'done', error = NULL, warning = ?, bank = ?, account_iban_or_name = ?, account_key = ?, currency = ?,
-				   period_start = ?, period_end = ?, opening_balance = ?, closing_balance = ?, extraction_method = ?,
-				   transaction_count = ?, inserted_count = (SELECT COUNT(*) FROM transactions WHERE statement_id = ?),
-				   processed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-				 WHERE id = ?
-				 RETURNING inserted_count`,
-			).bind(
-				warning,
-				extraction.bank,
-				extraction.account,
-				key,
-				extraction.currency,
-				extraction.period_start,
-				extraction.period_end,
-				extraction.opening_balance,
-				extraction.closing_balance,
+		// 6. Reconcile, then hold the transactions for review: they are only
+		//    saved (deduped against stored ones) once the user confirms the
+		//    categories, see commitReview() and POST /api/statements/:id/confirm.
+		await step.do("save for review", DB_RETRY, () =>
+			saveForReview(this.env.DB, statementId, {
+				accountKey: key,
 				method,
-				extraction.transactions.length,
-				statementId,
-				statementId,
-			);
-			const results = await this.env.DB.batch([...inserts, update]);
-			const inserted = (results.at(-1)?.results?.[0] as { inserted_count: number } | undefined)?.inserted_count ?? 0;
-			return { inserted, warning, near_duplicates: near.size };
-		});
-		await step.do("bump data version", DB_RETRY, () => bumpDataVersion(this.env.DB));
-
-		// 7. AI summaries of the months this statement covers (best effort: the
-		//    statement is already done; the dashboard regenerates missing ones).
-		const months = [...new Set(extraction.transactions.map((t) => t.date.slice(0, 7)))].sort();
-		await step
-			.do("monthly digests", AI_RETRY, () => refreshDigests({ ai: this.env.AI, db: this.env.DB }, months))
-			.catch((err) => console.error("Digest generation failed", err));
+				warning: [parserNote, reconcile(extraction)].filter(Boolean).join(" ") || null,
+				extraction,
+				categorized,
+			}),
+		);
 
 		return { method, model: MODEL };
 	}

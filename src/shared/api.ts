@@ -1,7 +1,8 @@
 // Response shapes of the /api/statements endpoints, shared by Worker and UI.
 import type { Category, GroupName } from "./categories";
 
-export type StatementStatus = "uploaded" | "processing" | "done" | "failed";
+/** "review": analyzed, waiting for the user to check categories before saving. */
+export type StatementStatus = "uploaded" | "processing" | "review" | "done" | "failed";
 
 export interface Statement {
 	id: string;
@@ -43,6 +44,31 @@ export interface Transaction {
 
 export interface StatementWithTransactions extends Statement {
 	transactions: Transaction[];
+}
+
+/** A transaction of a statement waiting for review (not saved yet). */
+export interface ReviewTransaction {
+	/** Position in the statement; identifies the row in a review. */
+	index: number;
+	date: string;
+	description: string;
+	merchant: string | null;
+	amount: number;
+	currency: string;
+	/** Suggested category (from your merchant rules, earlier uploads or AI). */
+	category: Category;
+	category_source: "ai" | "user";
+	/** Already saved from an overlapping statement: it keeps this category. */
+	existing: { id: string; category: Category } | null;
+}
+
+export interface StatementReview extends Statement {
+	transactions: ReviewTransaction[];
+}
+
+/** Body of POST /api/statements/:id/confirm: only the categories you changed. */
+export interface ConfirmReviewBody {
+	changes: { index: number; category: Category }[];
 }
 
 // ---------------------------------------------------------------------------

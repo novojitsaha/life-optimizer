@@ -10,6 +10,8 @@ import type {
 	RecurringOverview,
 	Statement,
 	StatementWithTransactions,
+	StatementReview,
+	ConfirmReviewBody,
 	TransactionList,
 } from "../shared/api";
 import type { Category } from "../shared/categories";
@@ -51,6 +53,9 @@ const qs = (params: Record<string, string | null | undefined>) => {
 export const listStatements = () => request<Statement[]>("/api/statements");
 export const getStatement = (id: string) => request<StatementWithTransactions>(`/api/statements/${id}`);
 export const deleteStatement = (id: string) => request<{ deleted_transactions: number }>(`/api/statements/${id}`, { method: "DELETE" });
+export const getStatementReview = (id: string) => request<StatementReview>(`/api/statements/${id}/review`);
+export const confirmStatementReview = (id: string, body: ConfirmReviewBody) =>
+	send<{ statement: Statement; inserted: number }>("POST", `/api/statements/${id}/confirm`, body);
 export function uploadStatement(file: File, prepared: PreparedPdf) {
 	const form = new FormData();
 	form.append("file", file, file.name);
