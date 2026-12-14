@@ -10,6 +10,7 @@ import { Budgets } from "@/pages/Budgets";
 import { Dashboard } from "@/pages/Dashboard";
 import { Merchant } from "@/pages/Merchant";
 import { Statements } from "@/pages/Statements";
+import { StatementReview } from "@/pages/StatementReview";
 import { Subscriptions } from "@/pages/Subscriptions";
 import { Transactions } from "@/pages/Transactions";
 import { Usage } from "@/pages/Usage";
@@ -36,6 +37,8 @@ function Page() {
 			return <Budgets params={params} />;
 		case "/statements":
 			return <Statements />;
+		case "/statements/review":
+			return <StatementReview id={params.get("id")} />;
 		case "/chat":
 			return <Chat params={params} />;
 		case "/memory":
@@ -62,7 +65,7 @@ function Page() {
 function Shell() {
 	const { path } = useRoute();
 	const { resolved } = useTheme();
-	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : (NAV.find((n) => n.path === path)?.title ?? "Dashboard");
+	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : path === "/statements/review" ? "Review statement" : (NAV.find((n) => n.path === path)?.title ?? "Dashboard");
 	return (
 		<SidebarProvider style={categoryCssVars(resolved === "dark") as React.CSSProperties}>
 			<AppSidebar path={path} />

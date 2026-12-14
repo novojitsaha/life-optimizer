@@ -1,13 +1,19 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { Statement, StatementWithTransactions, Transaction } from "../../shared/api";
+import type { Statement, StatementReview, StatementWithTransactions, Transaction } from "../../shared/api";
+import { ReviewError, commitReview, loadReview } from "../lib/review";
+import { refreshDigests } from "../lib/digest";
+import { bumpDataVersion } from "../lib/cache";
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_PAGE_IMAGES = 10;
 const MAX_PAGE_IMAGE_BYTES = 3 * 1024 * 1024;
 
 const STATEMENT_COLUMNS = `id, filename, size_bytes, page_count, bank, account_iban_or_name, currency, period_start, period_end,
-	opening_balance, closing_balance, status, error, warning, extraction_method, transaction_count, inserted_count,
+	opening_balance, closing_balance,
+	CASE WHEN status = 'processing' AND EXISTS (SELECT 1 FROM statement_reviews r WHERE r.statement_id = statements.id)
+	     THEN 'review' ELSE status END AS status,
+	error, warning, extraction_method, transaction_count, inserted_count,
 	(SELECT COUNT(*) FROM statement_transactions st
 	   WHERE st.statement_id = statements.id
 	     AND EXISTS (SELECT 1 FROM statement_transactions o WHERE o.transaction_id = st.transaction_id AND o.statement_id != statements.id)
@@ -107,6 +113,46 @@ statements.get("/:id", async (c) => {
 	return c.json(body);
 });
 
+/** A statement waiting for review, with its transactions and suggested categories. */
+statements.get("/:id/review", async (c) => {
+	const id = c.req.param("id");
+	const [statement, transactions] = await Promise.all([
+		c.env.DB.prepare(`SELECT ${STATEMENT_COLUMNS} FROM statements WHERE id = ?`).bind(id).first<Statement>(),
+		loadReview(c.env.DB, id),
+	]);
+	if (!statement) return c.json({ error: "Statement not found." }, 404);
+	if (!transactions) return c.json({ error: "This statement has no review waiting." }, 409);
+	const body: StatementReview = { ...statement, transactions };
+	return c.json(body);
+});
+
+/**
+ * Confirm a review: save the statement's transactions with the suggested
+ * categories, except those in `changes` ({ index, category }[]).
+ */
+statements.post("/:id/confirm", async (c) => {
+	const id = c.req.param("id");
+	const body = (await c.req.json().catch(() => null)) as { changes?: unknown } | null;
+	let result: Awaited<ReturnType<typeof commitReview>>;
+	try {
+		result = await commitReview(c.env.DB, id, body?.changes ?? []);
+	} catch (err) {
+		if (err instanceof ReviewError) return c.json({ error: err.message }, 400);
+		throw err;
+	}
+	if (!result) return c.json({ error: "This statement has no review waiting (already saved or deleted?)." }, 409);
+	// Before the digests, so they record the new data version (the /api
+	// middleware bumps it again afterwards, which is harmless).
+	await bumpDataVersion(c.env.DB);
+	// AI summaries of the months this statement covers (best effort; the
+	// dashboard regenerates missing ones).
+	c.executionCtx.waitUntil(
+		refreshDigests({ ai: c.env.AI, db: c.env.DB }, result.months).catch((err) => console.error("Digest generation failed", err)),
+	);
+	const statement = await c.env.DB.prepare(`SELECT ${STATEMENT_COLUMNS} FROM statements WHERE id = ?`).bind(id).first<Statement>();
+	return c.json({ statement, inserted: result.inserted });
+});
+
 statements.delete("/:id", async (c) => {
 	const id = c.req.param("id");
 	const row = await c.env.DB.prepare("SELECT r2_key, status FROM statements WHERE id = ?")
@@ -127,7 +173,9 @@ statements.delete("/:id", async (c) => {
 	// A transaction can belong to several overlapping statements. Only delete
 	// the ones no other statement contains; the rest move to a remaining
 	// statement (transactions.statement_id cascades on delete).
-	const [, , deleted] = await c.env.DB.batch([
+	const [, , , , deleted] = await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM pending_transactions WHERE statement_id = ?").bind(id),
+		c.env.DB.prepare("DELETE FROM statement_reviews WHERE statement_id = ?").bind(id),
 		c.env.DB.prepare("DELETE FROM statement_transactions WHERE statement_id = ?").bind(id),
 		c.env.DB.prepare(
 			`UPDATE transactions
