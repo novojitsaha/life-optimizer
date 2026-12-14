@@ -1,7 +1,7 @@
 // Add or edit a habit (sheet). `habit` null = add.
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { Habit, HabitInput } from "@shared/life";
+import type { Habit, HabitInput } from "@life-optimizer/shared/life";
 import { createHabit, listGoals, updateHabit } from "@/lib/api";
 import { showError, success } from "@/lib/notify";
 import { Field, Picker, Segmented, SelectRow, Sheet, Stepper, Txt, VStack, useColors } from "@/ui";

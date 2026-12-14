@@ -2,7 +2,7 @@
 import { Stack, router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
-import type { Conversation } from "@shared/api";
+import type { Conversation } from "@life-optimizer/shared/api";
 import { deleteConversation, listConversations, renameConversation } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { attempt, confirm } from "@/lib/notify";

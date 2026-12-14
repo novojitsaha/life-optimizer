@@ -1,7 +1,7 @@
 // Money building blocks shared by the finance screens.
 import { router } from "expo-router";
 import { Alert, Pressable, View } from "react-native";
-import type { Flag, TransactionRow } from "@shared/api";
+import type { Flag, TransactionRow } from "@life-optimizer/shared/api";
 import { dismissFlag } from "@/lib/api";
 import { formatDate, money } from "@/lib/format";
 import { attempt } from "@/lib/notify";

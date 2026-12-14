@@ -2,7 +2,7 @@
 // occurrences a change applies to. Imported (Google) events open read-only.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import type { CalendarEvent, EditScope, EventInput, Occurrence } from "@shared/life";
+import type { CalendarEvent, EditScope, EventInput, Occurrence } from "@life-optimizer/shared/life";
 import { createEvent, deleteEvent, getEvent, updateEvent } from "@/lib/api";
 import { addDays, daysBetween, shortDate, toWall } from "@/lib/dates";
 import { confirm, showError, success } from "@/lib/notify";

@@ -4,7 +4,7 @@
 import { Stack, router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { SUPERMARKETS, SUPERMARKET_CODES, type PlanView, type Recipe, type Supermarket } from "@shared/meals";
+import { SUPERMARKETS, SUPERMARKET_CODES, type PlanView, type Recipe, type Supermarket } from "@life-optimizer/shared/meals";
 import { confirmMealPlan, getGroceryList, getMealPlan, getMealProfile, listRecipes, updateMealProfile } from "@/lib/api";
 import { addDays, shortDate, weekStart } from "@/lib/dates";
 import { showError, success } from "@/lib/notify";

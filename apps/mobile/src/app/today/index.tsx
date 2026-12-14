@@ -3,7 +3,7 @@
 import { Stack, router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import type { DayOverviewResponse, HabitWithStats } from "@shared/life";
+import type { DayOverviewResponse, HabitWithStats } from "@life-optimizer/shared/life";
 import { createHabit, getToday } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 import { useLoad } from "@/lib/use-load";

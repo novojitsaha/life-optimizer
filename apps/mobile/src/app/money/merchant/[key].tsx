@@ -3,7 +3,7 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
-import type { MerchantVariant } from "@shared/api";
+import type { MerchantVariant } from "@life-optimizer/shared/api";
 import { getMerchant, listMerchants, markRecurring, mergeMerchant, renameMerchant, splitVariant } from "@/lib/api";
 import { formatDate, monthLabel, money } from "@/lib/format";
 import { attempt, success } from "@/lib/notify";

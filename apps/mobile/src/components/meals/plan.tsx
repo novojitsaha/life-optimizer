@@ -4,7 +4,7 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import type { CookSession, MealSlot, PlanView, WeeklyReview } from "@shared/meals";
+import type { CookSession, MealSlot, PlanView, WeeklyReview } from "@life-optimizer/shared/meals";
 import { getCookSessions, getMealReview, scheduleCookSessions } from "@/lib/api";
 import { shortDate } from "@/lib/dates";
 import { money } from "@/lib/format";

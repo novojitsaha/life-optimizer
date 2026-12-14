@@ -4,8 +4,8 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import type { ReviewTransaction, StatementReview } from "@shared/api";
-import { CATEGORIES, type Category } from "@shared/categories";
+import type { ReviewTransaction, StatementReview } from "@life-optimizer/shared/api";
+import { CATEGORIES, type Category } from "@life-optimizer/shared/categories";
 import { confirmStatementReview, deleteStatement, getStatement, getStatementReview, listStatements } from "@/lib/api";
 import { formatDate, money } from "@/lib/format";
 import { confirm, showError, success } from "@/lib/notify";

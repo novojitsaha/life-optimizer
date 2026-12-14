@@ -3,7 +3,7 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import type { HabitWithStats } from "@shared/life";
+import type { HabitWithStats } from "@life-optimizer/shared/life";
 import { deleteHabit, listHabits, updateHabit } from "@/lib/api";
 import { percent } from "@/lib/format";
 import { useLoad } from "@/lib/use-load";

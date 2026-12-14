@@ -9,7 +9,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import type { CookSession, Recipe } from "@shared/meals";
+import type { CookSession, Recipe } from "@life-optimizer/shared/meals";
 import { getCookSession, getMealProfile, getRecipe, recordBatch } from "@/lib/api";
 import { randomUUID } from "expo-crypto";
 import { showError, success } from "@/lib/notify";

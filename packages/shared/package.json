@@ -1,0 +1,19 @@
+{
+	"name": "@life-optimizer/shared",
+	"version": "0.0.0",
+	"description": "Types, request schemas and categories shared by the Worker, the web app and the mobile app",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"zod": "^4.6.7"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"typescript": "5.9.3"
+	}
+}

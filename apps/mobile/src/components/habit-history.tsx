@@ -2,7 +2,7 @@
 // ticked day to clear it.
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import type { HabitLog, HabitWithStats } from "@shared/life";
+import type { HabitLog, HabitWithStats } from "@life-optimizer/shared/life";
 import { clearHabitLog, getHabitLogs, setHabitLog } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 import { showError, tick } from "@/lib/notify";

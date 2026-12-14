@@ -1,4 +1,4 @@
-import type { GoalWithProgress } from "@shared/life";
+import type { GoalWithProgress } from "@life-optimizer/shared/life";
 import { money } from "@/lib/format";
 import { shortDate } from "@/lib/dates";
 

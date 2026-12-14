@@ -4,12 +4,20 @@
 
 All new frontend work (components, pages, interactions) follows UI SDK's agent workflow: https://ui-sdk.dev/docs/agents/build-with-an-agent. Read that page before starting frontend work.
 
-- **Docs first.** UI SDK (`@ui-sdk/react` + `@ui-sdk/core`, React 19+) is a library of behaviors (popups, lists, grids, typeahead, ...) that you assemble into components. Read `node_modules/@ui-sdk/react/docs/llms.txt` to see what is available; for custom components read `docs/core.md` (behaviors) and `docs/rendering.md` (rendering primitives) in the same package. These docs match the installed version, so prefer them over memory. If the packages aren't installed yet, install both with npm; if the install is blocked (for example by a release-age policy), stop and ask.
+- **Docs first.** UI SDK (`@ui-sdk/react` + `@ui-sdk/core`, React 19+) is a library of behaviors (popups, lists, grids, typeahead, ...) that you assemble into components. Read `node_modules/@ui-sdk/react/docs/llms.txt` to see what is available; for custom components read `docs/core.md` (behaviors) and `docs/rendering.md` (rendering primitives) in the same package. These docs match the installed version, so prefer them over memory. If the packages aren't installed yet, install both with `pnpm --filter @life-optimizer/web add`; if the install is blocked (for example by a release-age policy), stop and ask.
 - **Skill.** If your agent supports skills, install it with `npx skills@latest add vercel-labs/ui --skill ui-sdk`. Otherwise read the copy in `node_modules/@ui-sdk/core/skills/`.
 - **Describe the interaction before coding:** what opens, what owns the value (parent or component), keyboard behavior (arrows, Enter, Escape, focus moves) and what screen readers announce.
 - **Start small:** build a minimal version with one example usage, reusing public UI SDK components and behaviors where they fit, then iterate in small, specific changes.
-- **Style with the existing design system:** Tailwind v4 tokens in `src/react-app/index.css` and the look of the shadcn/ui components in `src/react-app/components/ui/`. Keep existing shadcn components; don't rewrite working UI just to switch libraries unless asked.
-- **Test before calling it done:** check the interaction (focus, keyboard, empty states, announcements) with `@ui-sdk/core/testing` where it applies, run `npm run typecheck`, `npm run lint` and the relevant tests, and report anything you couldn't verify.
+- **Style with the existing design system:** Tailwind v4 tokens in `apps/web/src/react-app/index.css` and the look of the shadcn/ui components in `apps/web/src/react-app/components/ui/`. Keep existing shadcn components; don't rewrite working UI just to switch libraries unless asked.
+- **Test before calling it done:** check the interaction (focus, keyboard, empty states, announcements) with `@ui-sdk/core/testing` where it applies, run `pnpm typecheck`, `pnpm lint` and the relevant tests, and report anything you couldn't verify.
+
+# Repository layout
+
+A pnpm workspace (use `pnpm`, not npm):
+
+- `apps/web`: the Cloudflare Worker (`src/worker`), the React web app (`src/react-app`), `wrangler.jsonc` and the D1 migrations. Run wrangler from here.
+- `apps/mobile`: the Expo app (see its own AGENTS.md).
+- `packages/shared` (`@life-optimizer/shared`): types, request schemas and categories used by the Worker, the web app and the mobile app. Import as `@life-optimizer/shared/<module>`.
 
 # Cloudflare Workers
 
@@ -24,11 +32,13 @@ For all limits and quotas, retrieve from the product's `/platform/limits/` page.
 
 ## Commands
 
+Run these in `apps/web`.
+
 | Command | Purpose |
 |---------|---------|
-| `npx wrangler dev` | Local development |
-| `npx wrangler deploy` | Deploy to Cloudflare |
-| `npx wrangler types` | Generate TypeScript types |
+| `pnpm exec wrangler dev` | Local development |
+| `pnpm exec wrangler deploy` | Deploy to Cloudflare |
+| `pnpm exec wrangler types` | Generate TypeScript types |
 
 Run `wrangler types` after changing bindings in wrangler.jsonc.
 
