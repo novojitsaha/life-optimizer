@@ -43,4 +43,18 @@ describe("MealsToday", () => {
 		await screen.findByText("Chili");
 		expect(screen.queryByRole("button", { name: /eaten/ })).toBeNull();
 	});
+
+	it("recovers from a failed load and keeps the home summary in sync", async () => {
+		const { getMealDay } = await import("@/api");
+		vi.mocked(getMealDay).mockRejectedValueOnce(new Error("offline"));
+		const onError = vi.fn();
+		const onDay = vi.fn();
+		render(<MealsToday date="2026-12-07" future={false} onError={onError} onDay={onDay} />);
+		expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t load meals");
+		expect(onError).toHaveBeenCalledWith(true);
+		await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+		await screen.findByText("Chicken bowl");
+		expect(onError).toHaveBeenLastCalledWith(false);
+		expect(onDay).toHaveBeenCalledWith(base);
+	});
 });

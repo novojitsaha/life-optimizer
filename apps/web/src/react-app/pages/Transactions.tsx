@@ -35,7 +35,7 @@ export function transactionColumns(reload: () => void, opts: { merchant?: boolea
 			header: ({ column }) => <SortHeader column={column} title="Merchant" />,
 			cell: ({ row }) => (
 				<div className="flex items-center gap-1.5">
-					<a href={merchantHref(row.original.merchant_key)} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+					<a href={merchantHref(row.original.merchant_key)} className="font-medium hover:text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
 						{row.original.merchant}
 					</a>
 					{row.original.recurring_rule_id !== null && (
@@ -56,7 +56,7 @@ export function transactionColumns(reload: () => void, opts: { merchant?: boolea
 			id: "description",
 			accessorKey: "description",
 			header: "Description",
-			cell: ({ row }) => <span className="block max-w-[220px] truncate text-muted-foreground 2xl:max-w-[360px]" title={row.original.description}>{row.original.description}</span>,
+			cell: ({ row }) => <span className="block max-w-[220px] truncate text-[13px] text-muted-foreground 2xl:max-w-[360px]" title={row.original.description}>{row.original.description}</span>,
 		},
 		{
 			accessorKey: "category",
@@ -167,7 +167,7 @@ export function Transactions({ params }: { params: URLSearchParams }) {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title="Transactions" description="All transactions across your statements. Filters are kept in the address bar, so you can bookmark a view." className="animate-none">
+			<PageHeader title="Transactions" description="Bookmark this page to keep your current filters." className="animate-none">
 				{items && (
 					<div className="flex items-center gap-4 text-sm">
 						<span className="text-muted-foreground">

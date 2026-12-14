@@ -111,13 +111,13 @@ export function DataTable<T>({
 					)}
 				</div>
 			)}
-			<div className="overflow-hidden rounded-lg border">
+			<div className="overflow-hidden rounded-xl border bg-card shadow-xs">
 				<Table>
 					<TableHeader className="bg-muted/50">
 						{table.getHeaderGroups().map((hg) => (
 							<TableRow key={hg.id}>
 								{hg.headers.map((h) => (
-									<TableHead key={h.id} className={(h.column.columnDef.meta as { className?: string } | undefined)?.className}>
+									<TableHead key={h.id} aria-sort={h.column.getIsSorted() === "asc" ? "ascending" : h.column.getIsSorted() === "desc" ? "descending" : undefined} className={(h.column.columnDef.meta as { className?: string } | undefined)?.className}>
 										{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
 									</TableHead>
 								))}
@@ -150,7 +150,7 @@ export function DataTable<T>({
 				</Table>
 			</div>
 			{table.getPageCount() > 1 && (
-				<div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+				<div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
 					<span>
 						{data.length} rows · page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
 					</span>

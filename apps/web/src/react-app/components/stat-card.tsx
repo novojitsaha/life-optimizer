@@ -65,7 +65,7 @@ export function StatCard({
 	return (
 		<div
 			data-slot="card"
-			className={cn("card-lift animate-rise group/stat relative flex flex-col gap-3 overflow-hidden rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10", className)}
+			className={cn("animate-rise group/stat @container/stat min-w-0 relative flex flex-col gap-3 overflow-hidden rounded-xl bg-card p-4 xl:p-5 text-card-foreground ring-1 ring-foreground/10", className)}
 			style={{ "--i": index } as React.CSSProperties}
 		>
 			<div className="flex items-center gap-2.5">
@@ -77,9 +77,9 @@ export function StatCard({
 				<span className="text-sm font-medium text-muted-foreground">{label}</span>
 				<span className="ml-auto">{badge}</span>
 			</div>
-			<div className="flex items-end justify-between gap-3">
-				<AnimatedNumber value={value} format={format} className="text-2xl font-semibold tracking-tight tabular-nums md:text-[1.7rem]" />
-				{spark && <Sparkline values={spark} className={cn("shrink-0", TONES[tone].split(" ").pop())} />}
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<AnimatedNumber value={value} format={format} className="text-[clamp(1.25rem,11cqw,1.85rem)] leading-tight font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]" />
+				{spark && <Sparkline values={spark} className={cn("h-auto w-1/3 min-w-12 flex-1 max-w-28", TONES[tone].split(" ").pop())} />}
 			</div>
 			{note && <p className="text-xs text-pretty text-muted-foreground">{note}</p>}
 		</div>

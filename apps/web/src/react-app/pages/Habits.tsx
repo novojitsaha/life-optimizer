@@ -14,19 +14,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { HabitCheck, StreakBadge, WeekStrip, type HabitChange } from "@/components/life/habit-check";
+import { AreaIcon } from "@/components/life/area-icon";
+import { HabitWeek } from "@/components/life/habit-trend";
 import { HabitForm } from "@/components/life/habit-form";
 import { HabitHistory } from "@/components/life/habit-history";
 import { Button, menuItemClass, popupClass } from "@/components/life/ui";
 import { percent } from "@/format";
-import { optimistic, saveHabitChange } from "@/lib/habits";
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-export function scheduleText(h: HabitWithStats): string {
-	if (h.schedule === "per_week") return `${h.per_week}× a week`;
-	if (h.schedule === "weekdays") return DAYS.filter((_, i) => ((h.weekdays ?? 127) >> i) & 1).join(", ");
-	return "Every day";
-}
+import { optimistic, saveHabitChange, scheduleText } from "@/lib/habits";
 
 export function Habits() {
 	const [data, setData] = useState<{ today: string; habits: HabitWithStats[] } | null>(null);
@@ -68,7 +62,7 @@ export function Habits() {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title="Habits" description="Build good habits and keep away from vices. Tick each day; a streak counts the due days in a row, and an unticked day breaks it once it's over." className="animate-none">
+			<PageHeader title="Habits" description="Check in on scheduled days to keep your streaks going." className="animate-none">
 				<label className="flex items-center gap-2 text-sm text-muted-foreground">
 					<Switch checked={showArchived} onCheckedChange={setShowArchived} className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-input outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:bg-primary">
 						<SwitchThumb className="block size-4 translate-x-0.5 rounded-full bg-background shadow transition-transform data-checked:translate-x-4.5" />
@@ -80,32 +74,35 @@ export function Habits() {
 				</Button>
 			</PageHeader>
 
+			{data && active.length > 0 && <HabitWeek habits={active} today={data.today} />}
+
 			{!data ? (
-				<div className="grid gap-4 md:grid-cols-2">
+				<div className="grid gap-4 lg:grid-cols-2">
 					<Skeleton className="h-36" />
 					<Skeleton className="h-36" />
 				</div>
 			) : active.length + archived.length === 0 ? (
-				<EmptyState icon={Sparkles} title="No habits yet" description="Add a habit to build (gym, reading) or a vice to avoid (sugar, late-night scrolling).">
+				<EmptyState icon={Sparkles} title="No habits yet" description="Add a habit to build (gym, reading) or something to avoid (sugar, late-night scrolling).">
 					<Button onClick={() => setEditing("new")}>
 						<Plus /> Add habit
 					</Button>
 				</EmptyState>
 			) : (
-				<div className="stagger grid gap-4 md:grid-cols-2 md:gap-5">
+				<div className="stagger grid gap-4 lg:grid-cols-2 md:gap-5">
 					{[...active, ...archived].map((h) => (
 						<Card key={h.id} className={h.archived_at ? "opacity-60" : undefined}>
-							<CardContent className="space-y-3">
+							<CardContent className="space-y-4">
 								<div className="flex items-start gap-3">
+									<AreaIcon area={h.area} />
 									<div className="min-w-0 flex-1">
-										<h2 className="flex flex-wrap items-center gap-2 font-semibold">
+										<h2 className="flex flex-wrap items-center gap-2 text-base font-semibold tracking-tight">
 											{h.name}
-											<Badge variant="outline" className="font-normal">
+											<Badge variant="secondary" className="font-medium capitalize">
 												{h.kind === "avoid" ? "avoid" : "build"}
 											</Badge>
 											{h.archived_at && <Badge variant="secondary">archived</Badge>}
 										</h2>
-										<p className="text-xs text-muted-foreground">
+										<p className="mt-0.5 text-[13px] text-muted-foreground">
 											{scheduleText(h)}
 											{h.target_count > 1 && ` · ${h.target_count} ${h.unit ?? ""} a day`}
 											{h.goal_title && ` · toward "${h.goal_title}"`}
@@ -132,21 +129,21 @@ export function Habits() {
 									</Menu>
 								</div>
 								<dl className="grid grid-cols-3 gap-2 text-sm">
-									<div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
-										<dt className="text-[11px] text-muted-foreground">Streak</dt>
+									<div className="space-y-1 rounded-lg bg-muted/65 p-2.5">
+										<dt className="text-xs text-muted-foreground">Streak</dt>
 										<dd>
 											<StreakBadge habit={h} />
 										</dd>
 									</div>
-									<div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
-										<dt className="text-[11px] text-muted-foreground">Best</dt>
-										<dd className="text-xs tabular-nums">
+									<div className="space-y-1 rounded-lg bg-muted/65 p-2.5">
+										<dt className="text-xs text-muted-foreground">Best</dt>
+										<dd className="font-medium tabular-nums">
 											{h.stats.best_streak} {h.stats.streak_unit}s
 										</dd>
 									</div>
-									<div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
-										<dt className="text-[11px] text-muted-foreground">Last 30 days</dt>
-										<dd className="text-xs tabular-nums">{h.stats.rate_30 === null ? "–" : percent(h.stats.rate_30)}</dd>
+									<div className="space-y-1 rounded-lg bg-muted/65 p-2.5">
+										<dt className="text-xs text-muted-foreground">Last 30 days</dt>
+										<dd className="font-medium tabular-nums">{h.stats.rate_30 === null ? "–" : percent(h.stats.rate_30)}</dd>
 									</div>
 								</dl>
 								{h.kind === "avoid" && h.stats.days_since_last_slip !== null && (

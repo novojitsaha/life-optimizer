@@ -40,7 +40,7 @@ export function ModeToggle() {
 				))}
 				<DropdownMenuSeparator />
 				<DropdownMenuLabel className="text-xs text-muted-foreground">Color</DropdownMenuLabel>
-				<div className="grid grid-cols-4 gap-1 p-1" role="group" aria-label="Color theme">
+				<div className="grid grid-cols-3 gap-1 p-1" role="group" aria-label="Color theme">
 					{ACCENTS.map((a) => (
 						<DropdownMenuItem
 							key={a.id}

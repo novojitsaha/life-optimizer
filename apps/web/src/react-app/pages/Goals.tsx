@@ -16,13 +16,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/empty-state";
+import { AreaIcon } from "@/components/life/area-icon";
+import { timeLeft } from "@/lib/dates";
 import { PageHeader } from "@/components/page-header";
 import { GoalForm } from "@/components/life/goal-form";
 import { Button, NumberField, TextField, dialogBackdropClass, dialogContentClass, menuItemClass, popupClass, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
 import { money } from "@/format";
 import { shortDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { PaceBadge } from "@/pages/Today";
+import { PaceBadge } from "@/components/life/pace-badge";
 import { navigate } from "@/router";
 
 type Filter = "active" | "closed" | "all";
@@ -46,7 +48,7 @@ function ProgressBar({ g }: { g: GoalWithProgress }) {
 	const pct = Math.max(0, Math.min(1, f)) * 100;
 	return (
 		<div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${g.title} progress`} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-			<div className={cn("h-full rounded-full transition-all", g.progress.pace === "behind" ? "bg-destructive/70" : "bg-emerald-500")} style={{ width: `${pct}%` }} />
+			<div className={cn("h-full rounded-full transition-all", g.progress.pace === "behind" ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${pct}%` }} />
 		</div>
 	);
 }
@@ -75,7 +77,7 @@ export function Goals({ params }: { params: URLSearchParams }) {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title="Goals" description="What you're working toward. Measured goals show whether you're ahead or behind a straight line from start to target date." className="animate-none">
+			<PageHeader title="Goals" description="See how your progress compares with your target dates." className="animate-none">
 				<SegmentedControl aria-label="Show goals" value={filter} onValueChange={(v) => v && setFilter(v as Filter)} className={segmentedClass}>
 					<SegmentedControlIndicator className={segmentedIndicatorClass} />
 					<SegmentedControlItem value="active" className={segmentedItemClass}>
@@ -105,11 +107,12 @@ export function Goals({ params }: { params: URLSearchParams }) {
 					</Button>
 				</EmptyState>
 			) : (
-				<div className="grid items-start gap-4 md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+				<div className="grid gap-4 lg:grid-cols-2 md:gap-5">
 					{shown.map((g) => (
 						<Card key={g.id} className={cn("gap-3", g.status !== "active" && "opacity-75")}>
 							<CardHeader>
-								<CardTitle className="flex items-start gap-2">
+								<CardTitle className="flex items-center gap-3">
+									<AreaIcon area={g.area} />
 									<button type="button" className="min-w-0 flex-1 text-left underline-offset-4 outline-none hover:underline focus-visible:underline" onClick={() => navigate("/goals", { goal: g.id }, true)}>
 										{g.title}
 									</button>
@@ -158,7 +161,7 @@ export function Goals({ params }: { params: URLSearchParams }) {
 										</MenuContent>
 									</Menu>
 								</CardTitle>
-								<CardDescription className="flex flex-wrap items-center gap-1.5">
+								<CardDescription className="mt-2 flex flex-wrap items-center gap-1.5">
 									<Badge variant="outline" className="font-normal capitalize">
 										{g.area}
 									</Badge>
@@ -168,13 +171,13 @@ export function Goals({ params }: { params: URLSearchParams }) {
 										</Badge>
 									)}
 									<PaceBadge pace={g.progress.pace} />
-									{g.progress.days_left !== null && g.status === "active" && <span className="text-xs">{g.progress.days_left >= 0 ? `${g.progress.days_left} days left` : "past target date"}</span>}
+									{g.progress.days_left !== null && g.status === "active" && <span className="text-xs">{timeLeft(g.progress.days_left)}</span>}
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="grid gap-2.5">
-								<div className="flex items-baseline justify-between gap-2">
-									<span className="text-xl font-semibold tabular-nums">{summary(g)}</span>
-									{g.progress.expected !== null && g.status === "active" && <span className="text-xs text-muted-foreground">pace: {fmt(g, g.progress.expected)}</span>}
+								<div className="flex flex-wrap items-baseline justify-between gap-2">
+									<span className="text-2xl font-semibold tracking-tight tabular-nums">{summary(g)}</span>
+									{g.progress.expected !== null && g.status === "active" && <span className="text-xs text-muted-foreground">Expected {fmt(g, g.progress.expected)}</span>}
 								</div>
 								<ProgressBar g={g} />
 								{g.why && <p className="text-sm text-muted-foreground">{g.why}</p>}

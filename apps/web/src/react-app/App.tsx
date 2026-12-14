@@ -1,33 +1,34 @@
-import { Separator } from "@/components/ui/separator";
+import { lazy, Suspense, useEffect } from "react";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar, NAV } from "@/components/app-sidebar";
 import { CommandMenu } from "@/components/command-menu";
 import { ModeToggle } from "@/components/mode-toggle";
 import { ThemeProvider, useTheme } from "@/components/theme-provider";
-import { Budgets } from "@/pages/Budgets";
-import { Dashboard } from "@/pages/Dashboard";
 import { Home } from "@/pages/Home";
-import { Merchant } from "@/pages/Merchant";
-import { Statements } from "@/pages/Statements";
-import { StatementReview } from "@/pages/StatementReview";
-import { Subscriptions } from "@/pages/Subscriptions";
-import { Transactions } from "@/pages/Transactions";
-import { Usage } from "@/pages/Usage";
-import { Chat } from "@/pages/Chat";
-import { Memory } from "@/pages/Memory";
-import { Today } from "@/pages/Today";
-import { Habits } from "@/pages/Habits";
-import { Calendar } from "@/pages/Calendar";
-import { Goals } from "@/pages/Goals";
-import { Meals } from "@/pages/Meals";
-import { Cook } from "@/pages/Cook";
-import { useRoute } from "@/router";
+import { useRoute, type Route } from "@/router";
 import { categoryCssVars } from "@/theme";
 
-function Page() {
-	const { path, params } = useRoute();
+const Budgets = lazy(() => import("@/pages/Budgets").then((page) => ({ default: page.Budgets })));
+const Dashboard = lazy(() => import("@/pages/Dashboard").then((page) => ({ default: page.Dashboard })));
+const Merchant = lazy(() => import("@/pages/Merchant").then((page) => ({ default: page.Merchant })));
+const Statements = lazy(() => import("@/pages/Statements").then((page) => ({ default: page.Statements })));
+const StatementReview = lazy(() => import("@/pages/StatementReview").then((page) => ({ default: page.StatementReview })));
+const Subscriptions = lazy(() => import("@/pages/Subscriptions").then((page) => ({ default: page.Subscriptions })));
+const Transactions = lazy(() => import("@/pages/Transactions").then((page) => ({ default: page.Transactions })));
+const Usage = lazy(() => import("@/pages/Usage").then((page) => ({ default: page.Usage })));
+const Chat = lazy(() => import("@/pages/Chat").then((page) => ({ default: page.Chat })));
+const Memory = lazy(() => import("@/pages/Memory").then((page) => ({ default: page.Memory })));
+const Today = lazy(() => import("@/pages/Today").then((page) => ({ default: page.Today })));
+const Habits = lazy(() => import("@/pages/Habits").then((page) => ({ default: page.Habits })));
+const Calendar = lazy(() => import("@/pages/Calendar").then((page) => ({ default: page.Calendar })));
+const Goals = lazy(() => import("@/pages/Goals").then((page) => ({ default: page.Goals })));
+const Meals = lazy(() => import("@/pages/Meals").then((page) => ({ default: page.Meals })));
+const Cook = lazy(() => import("@/pages/Cook").then((page) => ({ default: page.Cook })));
+
+function Page({ path, params }: Route) {
 	if (path.startsWith("/merchant/")) return <Merchant merchantKey={decodeURIComponent(path.slice("/merchant/".length))} tab={params.get("tab")} />;
 	switch (path) {
 		case "/transactions":
@@ -61,33 +62,46 @@ function Page() {
 		case "/money":
 			return <Dashboard params={params} />;
 		default:
-			// Old finance links were "#/?period=..."; they now live under /money.
-			return params.has("period") ? <Dashboard params={params} /> : <Home />;
+			return <Home />;
 	}
 }
 
 function Shell() {
-	const { path } = useRoute();
+	const route = useRoute();
+	const path = route.path === "/" && route.params.has("period") ? "/money" : route.path;
 	const { resolved } = useTheme();
 	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : path === "/statements/review" ? "Review statement" : (NAV.find((n) => n.path === path)?.title ?? "Home");
+	useEffect(() => {
+		document.title = `${title} · Life Optimizer`;
+		window.scrollTo(0, 0);
+	}, [title]);
+
 	return (
 		<SidebarProvider style={categoryCssVars(resolved === "dark") as React.CSSProperties}>
-			<AppSidebar path={path} />
-			<SidebarInset className="app-backdrop min-w-0">
-				<header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-4 backdrop-blur-xl">
-					<SidebarTrigger className="-ml-1" />
-					<Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-					<span key={title} className="animate-fade font-medium">
+			<AppSidebar path={path.startsWith("/merchant/") ? "/transactions" : path} />
+			<SidebarInset className="min-w-0">
+				<header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur-xl md:h-16 md:px-6 xl:px-8">
+					<SidebarTrigger className="-ml-1 text-muted-foreground [&_svg]:size-[18px]" />
+					<span aria-hidden className="h-4 w-px bg-border" />
+					<span key={title} className="animate-fade truncate text-[15px] font-semibold tracking-tight">
 						{title}
 					</span>
-					<div className="ml-auto flex items-center gap-1.5">
+					<div className="ml-auto flex items-center gap-3">
 						<CommandMenu />
 						<ModeToggle />
 					</div>
 				</header>
-				<main key={path} className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
-					<Page />
-				</main>
+				<div key={path} className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6 xl:px-8 xl:py-7">
+					<Suspense fallback={
+						<div role="status" className="space-y-5">
+							<span className="sr-only">Loading {title}</span>
+							<Skeleton className="h-10 w-48" />
+							<Skeleton className="h-64 rounded-xl" />
+						</div>
+					}>
+						<Page path={path} params={route.params} />
+					</Suspense>
+				</div>
 			</SidebarInset>
 		</SidebarProvider>
 	);

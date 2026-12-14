@@ -1,6 +1,7 @@
 // Accent colour themes. The hue drives every tinted token in index.css
 // ([data-accent] on <html>); `swatch` is only for the picker.
 export const ACCENTS = [
+	{ id: "forest", label: "Forest", swatch: "#126451" },
 	{ id: "violet", label: "Violet", swatch: "oklch(0.58 0.2 281)" },
 	{ id: "blue", label: "Blue", swatch: "oklch(0.58 0.2 255)" },
 	{ id: "teal", label: "Teal", swatch: "oklch(0.58 0.14 195)" },
@@ -13,7 +14,7 @@ export const ACCENTS = [
 
 export type Accent = (typeof ACCENTS)[number]["id"];
 
-export const DEFAULT_ACCENT: Accent = "violet";
+export const DEFAULT_ACCENT: Accent = "forest";
 export const ACCENT_STORAGE_KEY = "life-accent";
 
 export const isAccent = (v: unknown): v is Accent => ACCENTS.some((a) => a.id === v);

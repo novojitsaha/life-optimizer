@@ -18,6 +18,7 @@ import { useChartMotion } from "@/components/motion";
 import { PageHeader } from "@/components/page-header";
 import { getBudgets, getDashboard, setBudget } from "@/api";
 import { money, monthLabel } from "@/format";
+import { BudgetHistory } from "@/components/budget-history";
 import { href } from "@/router";
 import { PeriodSelect } from "./Dashboard";
 import { CATEGORIES, isSpendingCategory } from "@life-optimizer/shared/categories";
@@ -40,7 +41,9 @@ export function Budgets({ params }: { params: URLSearchParams }) {
 		getBudgets().then(setOverview, (e: Error) => toast.error(e.message));
 	}, [version]);
 	useEffect(() => {
-		getDashboard(selected).then(setMonth, (e: Error) => toast.error(e.message));
+		let active = true;
+		getDashboard(selected).then((d) => active && setMonth(d), (e: Error) => active && toast.error(e.message));
+		return () => { active = false; };
 	}, [selected, version]);
 
 	const rows = useMemo<Row[]>(() => {
@@ -123,31 +126,7 @@ export function Budgets({ params }: { params: URLSearchParams }) {
 
 			<div className="grid gap-4 md:gap-5 lg:grid-cols-3">
 				<OverallRadial spent={month.kpis.spent} budget={total} currency={currency} period={month.period} onSave={(v) => save("*", v)} />
-				<Card className="lg:col-span-2">
-					<CardHeader>
-						<CardTitle>Month by month</CardTitle>
-						<CardDescription>Spending against the overall budget and category budgets</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<ul className="divide-y divide-border/60">
-							{overview.months.map((m) => {
-								const over = m.categories.filter((c) => c.over);
-								return (
-									<li key={m.month} className="-mx-2 flex flex-wrap items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-accent/50">
-										<a href={href("/budgets", { month: m.month })} className="w-36 font-medium hover:underline">
-											{monthLabel(m.month)}
-										</a>
-										<span className="tabular-nums">{money(m.total.spent, currency)}</span>
-										{m.total.budget !== null && <StatusBadge over={!!m.total.over} diff={m.total.diff ?? 0} currency={currency} />}
-										<span className="ml-auto text-muted-foreground">
-											{m.categories.length ? (over.length ? `${over.length} of ${m.categories.length} categories over` : "All categories within budget") : "No category budgets"}
-										</span>
-									</li>
-								);
-							})}
-						</ul>
-					</CardContent>
-				</Card>
+				<BudgetHistory overview={overview} selected={month.period} />
 			</div>
 
 			<Card>
@@ -211,7 +190,7 @@ function OverallRadial({ spent, budget, currency, period, onSave }: { spent: num
 	const used = budget ? spent / budget : 0;
 	const over = budget !== null && spent > budget;
 	const config = {
-		used: { label: "Used", theme: over ? { light: "#d03b3b", dark: "#e66767" } : { light: "#0ca30c", dark: "#2fb52f" } },
+		used: { label: "Used", color: over ? "var(--negative)" : "var(--primary)" },
 	} satisfies ChartConfig;
 	const data = [{ name: "used", used: Math.min(used, 1) * 100, fill: "var(--color-used)" }];
 	return (

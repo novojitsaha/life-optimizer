@@ -13,7 +13,7 @@ import { menuItemClass, popupClass } from "./ui";
 export type HabitChange = { status: HabitLogStatus; count?: number } | null;
 
 const toggleClass =
-	"inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 [&_svg]:size-4";
+	"inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-[13px] font-medium outline-none transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 [&_svg]:size-4";
 
 export function streakText(h: HabitWithStats): string {
 	const n = h.stats.current_streak;
@@ -125,7 +125,7 @@ const DOT: Record<DayState, string> = {
 	done: "bg-emerald-500",
 	partial: "bg-emerald-500/40",
 	missed: "bg-destructive/70",
-	unlogged: "bg-destructive/25",
+	unlogged: "bg-orange-500/25",
 	skipped: "bg-muted-foreground/30",
 	open: "bg-transparent ring-1 ring-inset ring-border",
 	not_due: "bg-muted",
@@ -155,7 +155,7 @@ export function WeekStrip({ habit }: { habit: HabitWithStats }) {
 				))}
 			</ul>
 			{days.map((d) => (
-				<span key={d.date} aria-hidden="true" title={`${d.date}: ${word(d.state)}`} className={cn("size-3 rounded-[3px]", DOT[d.state])} />
+				<span key={d.date} aria-hidden="true" title={`${d.date}: ${word(d.state)}`} className={cn("size-3.5 rounded-[4px]", DOT[d.state])} />
 			))}
 		</div>
 	);

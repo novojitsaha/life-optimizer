@@ -1,3 +1,5 @@
+import type { Occurrence } from "@life-optimizer/shared/life";
+
 // Plain YYYY-MM-DD arithmetic and wall-clock times in the app's time zone.
 
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -30,3 +32,22 @@ export function toWall(iso: string, tz: string): string {
 
 export const shortDate = (d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
 	new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: "UTC" });
+
+export const longDate = (d: string) => shortDate(d, { weekday: "long", day: "numeric", month: "long" });
+
+export function eventTime(o: Occurrence, tz: string): string {
+	if (o.all_day) return "All day";
+	return `${toWall(o.start, tz).slice(11)}–${toWall(o.end, tz).slice(11)}`;
+}
+
+export function timeLeft(days: number) {
+	if (days < 0) return "Past target date";
+	if (days === 0) return "Due today";
+	return `${days} ${days === 1 ? "day" : "days"} left`;
+}
+
+export function nextEvent(events: Occurrence[], now: number) {
+	return events
+		.filter((e) => !e.all_day && Date.parse(e.end) > now)
+		.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+}
