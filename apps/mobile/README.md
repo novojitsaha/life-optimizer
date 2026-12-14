@@ -1,56 +1,55 @@
-# Welcome to your Expo app 👋
+# Life Optimizer for iOS and Android
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The native app for [Life Optimizer](../../README.md), built with [Expo](https://expo.dev) (SDK 58) and Expo Router. It talks to the same Cloudflare Worker as the web app and covers the same features: Today, habits and goals, the calendar, money, meals with cooking mode, chat, memory and AI usage. What's done and what's partial is tracked in [docs/mobile-parity.md](../../docs/mobile-parity.md).
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run it
 
 ```bash
-npm run reset-project
+cd apps/mobile
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+The app uses native modules that aren't in Expo Go (secure storage, the image and document pickers, SVG charts), so run it in a development build:
 
-### Other setup steps
+```bash
+npx expo run:ios       # or run:android, needs Xcode or Android Studio
+# or build in the cloud
+npx eas-cli@latest build --profile development --platform ios
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Connect it to your server
 
-## Learn more
+The web app sits behind Cloudflare Access, and a native app has no Access browser session. It signs in with an Access **service token** instead:
 
-To learn more about developing your project with Expo, look at the following resources:
+1. In Cloudflare Zero Trust, go to **Access → Service auth → Service tokens** and create a token. Copy the client ID and secret.
+2. In the Access application that protects your app's domain, add a policy with the action **Service Auth** that includes that token.
+3. In the app, open **More → Settings** and enter the server address (for example `https://life.example.com`), the client ID and the client secret, then tap **Save and test**.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+The token is stored in the device keychain with `expo-secure-store` and sent on every request as `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
 
-## Join the community
+## How it's put together
 
-Join our community of developers creating universal apps.
+```
+src/
+  app/          Expo Router routes: one folder per tab (today, calendar, money, meals, more)
+  components/   Feature components (habits, goals, events, money, meals, chat)
+  lib/          API client, config, dates, formatting, hooks
+  ui/           The design kit: text, cards, buttons, sheets, charts, theme
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- **Shared types.** Screens import the API's types straight from the repository's `src/shared/` through the `@shared/*` path. `metro.config.js` watches that folder, so a type change in the Worker shows up here as a type error.
+- **API.** `src/lib/api.ts` mirrors the web app's API client, with uploads sent as `FormData`.
+- **Chat.** Streams over the agent's HTTP endpoint with the AI SDK and `expo/fetch`. `src/polyfills.ts` adds what the AI SDK needs on React Native.
+- **Theme.** Light and dark colors are converted from the web app's design tokens and follow the system setting.
+
+## Checks
+
+```bash
+npm run typecheck
+npm run lint
+```
+
+## Release
+
+Build and submit with [EAS](https://docs.expo.dev/eas/): `npx eas-cli@latest build` and `npx eas-cli@latest submit`. The bundle identifier and Android package are `com.novojitsaha.lifeoptimizer` in `app.json`; change them if you fork the project.
