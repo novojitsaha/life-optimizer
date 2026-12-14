@@ -1,4 +1,4 @@
-import { Brain, CalendarCheck, CalendarDays, Goal, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Utensils, Wallet } from "lucide-react";
+import { Brain, CalendarCheck, CalendarDays, Goal, House, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Sparkles, Utensils } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -14,8 +14,9 @@ import {
 } from "@/components/ui/sidebar";
 import { href } from "@/router";
 
-export const NAV = [
-	{ path: "/", title: "Dashboard", icon: LayoutDashboard },
+// `label` is the sidebar text when it differs from the page title.
+export const NAV: { path: string; title: string; label?: string; icon: typeof House }[] = [
+	{ path: "/", title: "Home", icon: House },
 	{ path: "/chat", title: "Chat", icon: MessageSquare },
 	{ path: "/memory", title: "Memory", icon: Brain },
 	{ path: "/today", title: "Today", icon: CalendarCheck },
@@ -23,6 +24,7 @@ export const NAV = [
 	{ path: "/habits", title: "Habits", icon: ListChecks },
 	{ path: "/goals", title: "Goals", icon: Goal },
 	{ path: "/meals", title: "Meals", icon: Utensils },
+	{ path: "/money", title: "Money", label: "Overview", icon: LayoutDashboard },
 	{ path: "/transactions", title: "Transactions", icon: ReceiptText },
 	{ path: "/subscriptions", title: "Subscriptions", icon: CalendarClock },
 	{ path: "/budgets", title: "Budgets", icon: PiggyBank },
@@ -31,13 +33,14 @@ export const NAV = [
 ];
 
 // Sidebar sections by path; a page without an entry lands in the first section.
-const SECTIONS = ["Insights", "Life", "Money", "Data"] as const;
+const SECTIONS = ["Overview", "Plan", "Food", "Money", "Data"] as const;
 const SECTION_OF: Record<string, (typeof SECTIONS)[number]> = {
-	"/today": "Life",
-	"/calendar": "Life",
-	"/habits": "Life",
-	"/goals": "Life",
-	"/meals": "Life",
+	"/today": "Plan",
+	"/calendar": "Plan",
+	"/habits": "Plan",
+	"/goals": "Plan",
+	"/meals": "Food",
+	"/money": "Money",
 	"/transactions": "Money",
 	"/subscriptions": "Money",
 	"/budgets": "Money",
@@ -55,11 +58,11 @@ export function AppSidebar({ path }: { path: string }) {
 						<SidebarMenuButton size="lg" asChild className="group/brand hover:bg-transparent active:bg-transparent">
 							<a href={href("/")} onClick={() => setOpenMobile(false)}>
 								<div className="brand-gradient flex aspect-square size-8 items-center justify-center rounded-[10px] text-white shadow-md shadow-primary/30 transition-transform duration-500 ease-[var(--ease-spring)] group-hover/brand:scale-110 group-hover/brand:-rotate-6">
-									<Wallet className="size-4" />
+									<Sparkles className="size-4" />
 								</div>
 								<div className="grid leading-tight">
 									<span className="font-semibold tracking-tight">Life Optimizer</span>
-									<span className="text-xs text-muted-foreground">Money, time and habits</span>
+									<span className="text-xs text-muted-foreground">Money, food, time and habits</span>
 								</div>
 							</a>
 						</SidebarMenuButton>
@@ -76,13 +79,13 @@ export function AppSidebar({ path }: { path: string }) {
 									<SidebarMenuItem key={item.path}>
 										<SidebarMenuButton
 											asChild
-											tooltip={item.title}
+											tooltip={item.label ? `${item.title} ${item.label.toLowerCase()}` : item.title}
 											isActive={item.path === "/" ? path === "/" : path.startsWith(item.path)}
 											className="nav-item relative transition-colors duration-200 data-active:text-primary dark:data-active:text-sidebar-accent-foreground"
 										>
 											<a href={href(item.path)} onClick={() => setOpenMobile(false)}>
 												<item.icon className="transition-transform duration-300 ease-[var(--ease-spring)] group-hover/menu-button:scale-110" />
-												<span>{item.title}</span>
+												<span>{item.label ?? item.title}</span>
 											</a>
 										</SidebarMenuButton>
 									</SidebarMenuItem>

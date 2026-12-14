@@ -8,6 +8,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { ThemeProvider, useTheme } from "@/components/theme-provider";
 import { Budgets } from "@/pages/Budgets";
 import { Dashboard } from "@/pages/Dashboard";
+import { Home } from "@/pages/Home";
 import { Merchant } from "@/pages/Merchant";
 import { Statements } from "@/pages/Statements";
 import { StatementReview } from "@/pages/StatementReview";
@@ -57,15 +58,18 @@ function Page() {
 			return <Cook params={params} />;
 		case "/meals":
 			return <Meals params={params} />;
-		default:
+		case "/money":
 			return <Dashboard params={params} />;
+		default:
+			// Old finance links were "#/?period=..."; they now live under /money.
+			return params.has("period") ? <Dashboard params={params} /> : <Home />;
 	}
 }
 
 function Shell() {
 	const { path } = useRoute();
 	const { resolved } = useTheme();
-	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : path === "/statements/review" ? "Review statement" : (NAV.find((n) => n.path === path)?.title ?? "Dashboard");
+	const title = path.startsWith("/merchant/") ? "Merchant" : path === "/meals/cook" ? "Cooking" : path === "/statements/review" ? "Review statement" : (NAV.find((n) => n.path === path)?.title ?? "Home");
 	return (
 		<SidebarProvider style={categoryCssVars(resolved === "dark") as React.CSSProperties}>
 			<AppSidebar path={path} />

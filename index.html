@@ -7,6 +7,13 @@
 		<meta name="theme-color" content="#0f1017" media="(prefers-color-scheme: dark)" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Life Optimizer</title>
+		<script>
+			// Apply the saved accent before first paint (see src/react-app/accents.ts).
+			try {
+				var a = localStorage.getItem("life-accent");
+				if (a && a !== "violet") document.documentElement.setAttribute("data-accent", a);
+			} catch (e) {}
+		</script>
 	</head>
 
 	<body>
