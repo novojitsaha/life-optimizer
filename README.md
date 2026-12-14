@@ -163,11 +163,20 @@ npm run cf-typegen
 
 ## Deploy
 
-```bash
-npm run deploy
-```
+Every merge to `main` deploys automatically (`.github/workflows/deploy.yml`), in this order, each step only if the previous one passed:
 
-Apply new D1 migrations first with `npm run db:migrate:remote`. Deploying builds the app and deploys it with Wrangler. You need to be logged in (`npx wrangler login`) to the Cloudflare account that owns the D1 database and R2 bucket in `wrangler.jsonc`.
+1. **Checks:** typecheck, lint, tests, build.
+2. **Database:** if migrations are pending, record a D1 Time Travel bookmark (shown in the run summary, for `wrangler d1 time-travel restore`), apply them, then confirm none are left. A failed migration is rolled back by D1 and stops the run, so new code never goes live on an old schema.
+3. **Deploy:** `npm run deploy`.
+
+Pull requests get the same checks (`.github/workflows/ci.yml`) plus a migration guardrail (`scripts/check-migrations.mjs`). It fails a PR that edits, renames or deletes an existing migration, adds one with a duplicate or out-of-order number, or drops/renames/deletes data. Because production migrates *before* the new code is live, the old code briefly runs on the new schema. Keep migrations additive. For a deliberate destructive change (a table rebuild, or removing something the live code no longer uses), add the `destructive-migration` label to the PR. CI also applies every migration to a fresh local D1 to prove the SQL runs.
+
+The workflow needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_ACCOUNT_ID`: the account that owns the Worker, D1 database and R2 bucket.
+- `CLOUDFLARE_API_TOKEN`: an account API token from the "Edit Cloudflare Workers" template, plus **Account → D1 → Edit**, scoped to that account and the `novojitsaha.com` zone.
+
+To deploy by hand instead, log in with `npx wrangler login`, run `npm run db:migrate:remote`, then `npm run deploy`. A manual run of the Deploy workflow (Actions → Deploy → Run workflow) does the same thing.
 
 ## Screenshots
 

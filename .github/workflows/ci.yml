@@ -1,0 +1,52 @@
+# Checks every pull request: types, lint, tests, build, and the D1 migration
+# guardrail (scripts/check-migrations.mjs), then applies all migrations to a
+# fresh local D1 to prove the SQL runs.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx vite build
+
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check migration files
+        env:
+          DESTRUCTIVE_OK: ${{ contains(github.event.pull_request.labels.*.name, 'destructive-migration') && '1' || '0' }}
+        run: node scripts/check-migrations.mjs origin/${{ github.base_ref }}
+      - name: Apply every migration to a fresh local database
+        run: npx wrangler d1 migrations apply personal-finance-db --local --persist-to "$RUNNER_TEMP/d1"
