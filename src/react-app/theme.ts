@@ -40,7 +40,8 @@ function categoryColors(): Record<string, { light: string; dark: string }> {
 					: { light: `oklch(${STEPS_LIGHT[i]} 0.15 ${HUE[g.name]})`, dark: `oklch(${STEPS_DARK[i]} 0.14 ${HUE[g.name]})` };
 		});
 	}
-	out.Income = { light: "#6250d6", dark: "#9085e9" };
+	// Income follows the accent theme.
+	out.Income = { light: "var(--primary)", dark: "var(--primary)" };
 	out.Transfers = { light: "#8a8984", dark: "#8f8f97" };
 	return out;
 }

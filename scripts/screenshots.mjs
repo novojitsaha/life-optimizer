@@ -17,15 +17,16 @@ const OUT = new URL("../docs/screenshots/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 const shots = [
-	{ file: "dashboard.png", path: "/#/?period=2026-10", size: [1280, 2300] },
-	{ file: "dashboard-dark.png", path: "/#/?period=2026-10", size: [1280, 2300], dark: true },
+	{ file: "home.png", path: "/#/", size: [1280, 1500] },
+	{ file: "dashboard.png", path: "/#/money?period=2026-10", size: [1280, 2300] },
+	{ file: "dashboard-dark.png", path: "/#/money?period=2026-10", size: [1280, 2300], dark: true },
 	{ file: "transactions.png", path: "/#/transactions?month=2026-10&merchant=albert%20heijn,jumbo", size: [1280, 1250] },
 	{ file: "flagged.png", path: "/#/transactions?flagged=1", size: [1280, 1100] },
 	{ file: "merchant.png", path: "/#/merchant/albert%20heijn?tab=variants", size: [1280, 1150] },
 	{ file: "subscriptions.png", path: "/#/subscriptions", size: [1280, 1400] },
 	{ file: "budgets.png", path: "/#/budgets?month=2026-10", size: [1280, 1650] },
 	{ file: "statements.png", path: "/#/statements", size: [1280, 1250] },
-	{ file: "dashboard-mobile.png", path: "/#/?period=2026-10", size: [390, 2600] },
+	{ file: "dashboard-mobile.png", path: "/#/money?period=2026-10", size: [390, 2600] },
 	{ file: "usage.png", path: "/#/usage", size: [1280, 2200] },
 	{ file: "memory.png", path: "/#/memory", size: [1280, 800] },
 	{ file: "usage-dark.png", path: "/#/usage", size: [1280, 2200], dark: true },

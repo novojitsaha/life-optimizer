@@ -88,7 +88,7 @@ export function Dashboard({ params }: { params: URLSearchParams }) {
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
 			<PageHeader title={monthLabel(data.period)} description="Transfers between your own accounts and to friends are left out of spending and income." className="animate-none">
-				<PeriodSelect months={data.months} value={data.period} onChange={(v) => navigate("/", { period: v })} />
+				<PeriodSelect months={data.months} value={data.period} onChange={(v) => navigate("/money", { period: v })} />
 			</PageHeader>
 
 			<KpiCards kpis={data.kpis} previous={data.previous} currency={c} trend={data.trend} period={data.period} />
@@ -410,7 +410,7 @@ function moneyFormatter(currency: string, config: ChartConfig) {
 // --- Bar Chart - Multiple ---------------------------------------------------
 
 const incomeConfig = {
-	income: { label: "Income", theme: { light: "#6250d6", dark: "#9085e9" } },
+	income: { label: "Income", color: "var(--chart-1)" },
 	spent: { label: "Spending", theme: { light: "#8a8984", dark: "#8f8f97" } },
 } satisfies ChartConfig;
 

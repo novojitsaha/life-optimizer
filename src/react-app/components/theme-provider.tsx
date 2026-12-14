@@ -1,6 +1,7 @@
 // From https://ui.shadcn.com/docs/dark-mode/vite: adds "light"/"dark" to <html>.
 import { createContext, useContext, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { ACCENT_STORAGE_KEY, applyAccent, DEFAULT_ACCENT, isAccent, type Accent } from "@/accents";
 
 type Theme = "dark" | "light" | "system";
 
@@ -10,6 +11,9 @@ type ThemeProviderState = {
 	resolved: "dark" | "light";
 	/** `origin` (viewport px) is where the reveal animation starts, usually the toggle. */
 	setTheme: (theme: Theme, origin?: { x: number; y: number }) => void;
+	/** Accent colour theme, independent of light/dark. */
+	accent: Accent;
+	setAccent: (accent: Accent, origin?: { x: number; y: number }) => void;
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState | null>(null);
@@ -38,6 +42,14 @@ export function ThemeProvider({
 			return defaultTheme;
 		}
 	});
+	const [accent, setAccentState] = useState<Accent>(() => {
+		try {
+			const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
+			return isAccent(saved) ? saved : DEFAULT_ACCENT;
+		} catch {
+			return DEFAULT_ACCENT;
+		}
+	});
 	const [system, setSystem] = useState<"dark" | "light">(() => (systemDark() ? "dark" : "light"));
 	const resolved = theme === "system" ? system : theme;
 
@@ -49,6 +61,30 @@ export function ThemeProvider({
 	}, []);
 
 	useEffect(() => applyClass(resolved), [resolved]);
+	useEffect(() => applyAccent(accent), [accent]);
+
+	/** Runs `change` behind the circular reveal where supported. */
+	const reveal = (origin: { x: number; y: number } | undefined, change: () => void) => {
+		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (reduced || !document.startViewTransition) return change();
+		const root = document.documentElement;
+		root.style.setProperty("--vt-x", `${origin?.x ?? window.innerWidth}px`);
+		root.style.setProperty("--vt-y", `${origin?.y ?? 0}px`);
+		document.startViewTransition(() => flushSync(change));
+	};
+
+	const setAccent = (next: Accent, origin?: { x: number; y: number }) => {
+		try {
+			localStorage.setItem(ACCENT_STORAGE_KEY, next);
+		} catch {
+			// Storage unavailable: the choice lasts for this visit.
+		}
+		if (next === accent) return;
+		reveal(origin, () => {
+			setAccentState(next);
+			applyAccent(next);
+		});
+	};
 
 	const setTheme = (next: Theme, origin?: { x: number; y: number }) => {
 		try {
@@ -57,19 +93,15 @@ export function ThemeProvider({
 			// Storage unavailable (private mode): the choice lasts for this visit.
 		}
 		const nextResolved = next === "system" ? system : next;
-		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		// Where supported, the new theme is revealed in a circle growing from the toggle.
-		if (nextResolved === resolved || reduced || !document.startViewTransition) return setThemeState(next);
-		const root = document.documentElement;
-		root.style.setProperty("--vt-x", `${origin?.x ?? window.innerWidth}px`);
-		root.style.setProperty("--vt-y", `${origin?.y ?? 0}px`);
-		document.startViewTransition(() => {
-			flushSync(() => setThemeState(next));
+		if (nextResolved === resolved) return setThemeState(next);
+		reveal(origin, () => {
+			setThemeState(next);
 			applyClass(nextResolved);
 		});
 	};
 
-	return <ThemeProviderContext.Provider value={{ theme, resolved, setTheme }}>{children}</ThemeProviderContext.Provider>;
+	return <ThemeProviderContext.Provider value={{ theme, resolved, setTheme, accent, setAccent }}>{children}</ThemeProviderContext.Provider>;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

@@ -4,7 +4,7 @@
 // Buttons are plain buttons in reading order; each log result is announced in
 // a polite live region.
 import { BellRing, ChefHat, Check, MessageSquare, SkipForward, Undo2, Utensils } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { DaySlot, DayStatus, MealSlot } from "../../../shared/meals";
 import { deleteMealLog, getMealDay, logMeal } from "@/api";
@@ -25,7 +25,8 @@ function plannedText(s: DaySlot): string {
 	return `${p.title ?? "Planned meal"}${p.portions !== 1 ? ` ×${p.portions}` : ""}`;
 }
 
-export function MealsToday({ date, future }: { date: string; future: boolean }) {
+/** `onDay` hears every new day status (load and each log), e.g. for a summary elsewhere on the page. */
+export function MealsToday({ date, future, onDay }: { date: string; future: boolean; onDay?: (d: DayStatus) => void }) {
 	const [day, setDay] = useState<DayStatus | null>(null);
 	const [brief, setBrief] = useState<string[]>([]);
 	const [busy, setBusy] = useState<MealSlot | null>(null);
@@ -37,6 +38,13 @@ export function MealsToday({ date, future }: { date: string; future: boolean }) 
 		}, (e: Error) => toast.error(e.message));
 	}, [date]);
 	useEffect(load, [load]);
+	const onDayRef = useRef(onDay);
+	useEffect(() => {
+		onDayRef.current = onDay;
+	});
+	useEffect(() => {
+		if (day) onDayRef.current?.(day);
+	}, [day]);
 
 	const announce = (d: DayStatus, what: string) => setSaid(`${what}. ${Math.round(d.eaten.kcal)}${d.target ? ` of ${d.target.kcal}` : ""} kcal eaten.`);
 
