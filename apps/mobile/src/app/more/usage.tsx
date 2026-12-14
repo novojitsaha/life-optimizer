@@ -2,7 +2,7 @@
 import { Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import type { UsageOverview } from "@shared/api";
+import type { UsageOverview } from "@life-optimizer/shared/api";
 import { getUsage } from "@/lib/api";
 import { formatDate, monthLabel, usd } from "@/lib/format";
 import { useLoad } from "@/lib/use-load";

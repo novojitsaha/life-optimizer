@@ -2,8 +2,8 @@
 // completion rate, or a money measure computed from transactions.
 import { useState } from "react";
 import { View } from "react-native";
-import { CATEGORIES } from "@shared/categories";
-import { AREAS, type FinanceRule, type Goal, type GoalInput, type GoalMetric } from "@shared/life";
+import { CATEGORIES } from "@life-optimizer/shared/categories";
+import { AREAS, type FinanceRule, type Goal, type GoalInput, type GoalMetric } from "@life-optimizer/shared/life";
 import { createGoal, updateGoal } from "@/lib/api";
 import { showError, success } from "@/lib/notify";
 import { Field, Picker, SelectRow, Sheet, Txt, VStack } from "@/ui";

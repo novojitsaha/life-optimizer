@@ -3,7 +3,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { GoalCheckin } from "@shared/life";
+import type { GoalCheckin } from "@life-optimizer/shared/life";
 import { addCheckin, deleteCheckin, listCheckins, listGoals } from "@/lib/api";
 import { shortDate } from "@/lib/dates";
 import { attempt, confirm, success } from "@/lib/notify";

@@ -1,7 +1,7 @@
 // Client-side state of a statement review: the categories the user changed,
 // kept in the browser until they confirm.
-import type { ReviewTransaction } from "@shared/api";
-import type { Category } from "@shared/categories";
+import type { ReviewTransaction } from "@life-optimizer/shared/api";
+import type { Category } from "@life-optimizer/shared/categories";
 
 /** Row index -> category the user picked (only where it differs from the suggestion). */
 export type ReviewEdits = Record<number, Category>;

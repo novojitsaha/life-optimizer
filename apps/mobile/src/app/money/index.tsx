@@ -3,8 +3,8 @@
 import { Stack, router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { Dashboard, DashboardKpis } from "@shared/api";
-import { GROUPS } from "@shared/categories";
+import type { Dashboard, DashboardKpis } from "@life-optimizer/shared/api";
+import { GROUPS } from "@life-optimizer/shared/categories";
 import { getDashboard, getDigest } from "@/lib/api";
 import { formatDate, monthLabel, money, percent } from "@/lib/format";
 import { useLoad } from "@/lib/use-load";

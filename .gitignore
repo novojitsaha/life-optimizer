@@ -199,11 +199,11 @@ dist
 !.dev.vars.example
 
 ### Real bank statements must never be committed ###
-# Only the synthetic fixtures in test-fixtures/ may be checked in.
+# Only the synthetic fixtures in apps/web/test-fixtures/ may be checked in.
 *.pdf
-!test-fixtures/*.pdf
-!test-fixtures/overlap/*.pdf
-!test-fixtures/parsers/*.pdf
+!apps/web/test-fixtures/*.pdf
+!apps/web/test-fixtures/overlap/*.pdf
+!apps/web/test-fixtures/parsers/*.pdf
 private/
 
 # Local-only checks against real statements (never commit)

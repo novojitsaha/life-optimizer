@@ -8,7 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
-import type { PantryItem, Receipt } from "@shared/meals";
+import type { PantryItem, Receipt } from "@life-optimizer/shared/meals";
 import { deleteReceipt, getPantry, listReceipts, updatePantryItem, uploadReceipt, type PickedFile } from "@/lib/api";
 import { addDays, shortDate } from "@/lib/dates";
 import { money } from "@/lib/format";

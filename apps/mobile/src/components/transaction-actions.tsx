@@ -3,8 +3,8 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
-import type { TransactionRow } from "@shared/api";
-import { CATEGORIES, type Category } from "@shared/categories";
+import type { TransactionRow } from "@life-optimizer/shared/api";
+import { CATEGORIES, type Category } from "@life-optimizer/shared/categories";
 import { markRecurring, setCategory } from "@/lib/api";
 import { formatDate, money } from "@/lib/format";
 import { attempt, success } from "@/lib/notify";

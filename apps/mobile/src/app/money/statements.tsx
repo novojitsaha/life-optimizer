@@ -4,7 +4,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Stack, router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
-import type { Statement } from "@shared/api";
+import type { Statement } from "@life-optimizer/shared/api";
 import { deleteStatement, listStatements, uploadStatement } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { attempt, confirm, showError, success } from "@/lib/notify";

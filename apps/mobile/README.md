@@ -4,16 +4,18 @@ The native app for [Life Optimizer](../../README.md), built with [Expo](https://
 
 ## Run it
 
+From the repository root:
+
 ```bash
+pnpm install
 cd apps/mobile
-npm install
-npx expo start
+pnpm start
 ```
 
 The app uses native modules that aren't in Expo Go (secure storage, the image and document pickers, SVG charts), so run it in a development build:
 
 ```bash
-npx expo run:ios       # or run:android, needs Xcode or Android Studio
+pnpm exec expo run:ios   # or run:android, needs Xcode or Android Studio
 # or build in the cloud
 npx eas-cli@latest build --profile development --platform ios
 ```
@@ -38,7 +40,7 @@ src/
   ui/           The design kit: text, cards, buttons, sheets, charts, theme
 ```
 
-- **Shared types.** Screens import the API's types straight from the repository's `src/shared/` through the `@shared/*` path. `metro.config.js` watches that folder, so a type change in the Worker shows up here as a type error.
+- **Shared types.** Screens import the API's types from the workspace package `@life-optimizer/shared` (`packages/shared`), which the Worker uses too, so a type change in the Worker shows up here as a type error. Expo's Metro config picks up the pnpm workspace on its own.
 - **API.** `src/lib/api.ts` mirrors the web app's API client, with uploads sent as `FormData`.
 - **Chat.** Streams over the agent's HTTP endpoint with the AI SDK and `expo/fetch`. `src/polyfills.ts` adds what the AI SDK needs on React Native.
 - **Theme.** Light and dark colors are converted from the web app's design tokens and follow the system setting.
@@ -46,8 +48,8 @@ src/
 ## Checks
 
 ```bash
-npm run typecheck
-npm run lint
+pnpm typecheck
+pnpm lint
 ```
 
 ## Release

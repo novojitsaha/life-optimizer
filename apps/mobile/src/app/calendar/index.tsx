@@ -4,7 +4,7 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { HabitDaySummary, Occurrence } from "@shared/life";
+import type { HabitDaySummary, Occurrence } from "@life-optimizer/shared/life";
 import { getHabitDays, getLifeSettings, listEvents } from "@/lib/api";
 import { addDays, addMonths, monthStart, shortDate, toWall, weekStart } from "@/lib/dates";
 import { useLoad } from "@/lib/use-load";

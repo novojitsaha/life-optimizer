@@ -3,7 +3,7 @@
 import { Stack, router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
-import { CATEGORIES, isSpendingCategory } from "@shared/categories";
+import { CATEGORIES, isSpendingCategory } from "@life-optimizer/shared/categories";
 import { getBudgets, getDashboard, setBudget } from "@/lib/api";
 import { monthLabel, money } from "@/lib/format";
 import { showError, success } from "@/lib/notify";

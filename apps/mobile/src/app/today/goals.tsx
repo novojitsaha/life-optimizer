@@ -2,7 +2,7 @@
 import { Stack, router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import type { GoalWithProgress } from "@shared/life";
+import type { GoalWithProgress } from "@life-optimizer/shared/life";
 import { deleteGoal, listGoals, updateGoal } from "@/lib/api";
 import { attempt, confirm } from "@/lib/notify";
 import { useLoad } from "@/lib/use-load";

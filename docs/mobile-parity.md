@@ -4,7 +4,7 @@ The Expo app in [`apps/mobile`](../apps/mobile) brings the web app (life.novojit
 
 **Status:** ✅ done · 🟡 partial (what's missing is noted) · ⬜ not started · ➖ not planned for mobile (reason given)
 
-Both apps talk to the same Worker API (`/api/*`, `/agents/*`) and share the response types in `src/shared/`, so a feature is "done" when the mobile screen covers the same reads and writes as the web page.
+Both apps talk to the same Worker API (`/api/*`, `/agents/*`) and share the response types in `packages/shared` (`@life-optimizer/shared`), so a feature is "done" when the mobile screen covers the same reads and writes as the web page.
 
 ## Foundation
 
@@ -14,7 +14,7 @@ Both apps talk to the same Worker API (`/api/*`, `/agents/*`) and share the resp
 | Navigation | Sidebar (Insights, Life, Money, Data) + hash routes | ✅ | Native tabs (Today, Calendar, Money, Meals, More), each a stack. |
 | Light / dark theme | Theme toggle | ✅ | Follows the system setting; colours are converted from the web's oklch tokens. |
 | Accent color themes | Theme menu | ⬜ | The app uses the default accent. |
-| Shared API types | `src/shared/*` | ✅ | Imported from `src/shared` through the `@shared/*` path (Metro watches the folder). |
+| Shared API types | `packages/shared` | ✅ | Imported as `@life-optimizer/shared/*`, a pnpm workspace package. |
 | Pull to refresh, loading and error states | — | ✅ | Errors that come from Access point to Settings. |
 
 ## Insights

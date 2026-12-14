@@ -1,7 +1,7 @@
 // Colours from the web app's design tokens (src/react-app/index.css, oklch
 // converted to hex) and the category palette from src/react-app/theme.ts.
 import { useColorScheme } from "react-native";
-import { CATEGORIES, GROUPS, type GroupName } from "@shared/categories";
+import { CATEGORIES, GROUPS, type GroupName } from "@life-optimizer/shared/categories";
 
 const light = {
 	background: "#fafafd",

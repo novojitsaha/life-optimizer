@@ -1,7 +1,7 @@
 // The week's grocery list as a checklist grouped by store section. Ticking is
 // optimistic and saved per item; the list is built when the plan is confirmed.
 import { Pressable, View } from "react-native";
-import { SUPERMARKETS, type GroceryItem, type GroceryList } from "@shared/meals";
+import { SUPERMARKETS, type GroceryItem, type GroceryList } from "@life-optimizer/shared/meals";
 import { checkGroceryItem } from "@/lib/api";
 import { money } from "@/lib/format";
 import { showError, tick } from "@/lib/notify";

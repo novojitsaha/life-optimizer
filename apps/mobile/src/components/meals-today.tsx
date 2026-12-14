@@ -3,7 +3,7 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import type { DaySlot, DayStatus, MealSlot } from "@shared/meals";
+import type { DaySlot, DayStatus, MealSlot } from "@life-optimizer/shared/meals";
 import { deleteMealLog, getMealDay, logMeal } from "@/lib/api";
 import { showError, success } from "@/lib/notify";
 import { Button, Card, Divider, HStack, Icon, ListRow, Loading, ProgressBar, Txt, VStack, useColors } from "@/ui";

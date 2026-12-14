@@ -8,12 +8,6 @@
       ],
       "@/assets/*": [
         "./assets/*"
-      ],
-      "@shared/*": [
-        "../../src/shared/*"
-      ],
-      "zod": [
-        "./node_modules/zod"
       ]
     }
   },
@@ -21,10 +15,6 @@
     "**/*.ts",
     "**/*.tsx",
     ".expo/types/**/*.ts",
-    "expo-env.d.ts",
-    "../../src/shared/**/*.ts"
-  ],
-  "exclude": [
-    "../../src/shared/**/*.test.ts"
+    "expo-env.d.ts"
   ]
 }

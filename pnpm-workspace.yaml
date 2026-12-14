@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Dependencies allowed to run install scripts (pnpm skips all others).
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - workerd
+
+# Install scripts that only print a message.
+ignoredBuiltDependencies:
+  - core-js-pure
