@@ -24,7 +24,7 @@ Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudfl
   <img src="docs/screenshots/themes.png" width="49%" alt="Accent color themes, here teal" />
 </p>
 <p>
-  <img src="docs/screenshots/chat.png" width="49%" alt="Chat" />
+  <img src="docs/screenshots/meals.png" width="49%" alt="Meals: the week's plan, cook sessions and nutrition per day" />
   <img src="docs/screenshots/subscriptions.png" width="49%" alt="Subscriptions" />
 </p>
 
