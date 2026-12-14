@@ -6,7 +6,7 @@ import { getToday } from "@/api";
 import { segmentedIndicatorClass } from "@/components/life/ui";
 import { Card, CardHeader, CardContent, CardTitle, CardAction } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { addDays, eventTime, longDate, shortDate, weekStart } from "@/lib/dates";
+import { addDays, eventTime, longDate, nextEvent, shortDate, weekStart } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { href } from "@/router";
 
@@ -67,6 +67,7 @@ function Agenda({ date, today }: { date: string; today: DayOverviewResponse }) {
 		return () => { cancelled = true; };
 	}, [date, today.today]);
 	const day = date === today.today ? today : otherDay;
+	const upcoming = date === today.today ? nextEvent(today.events, now) : null;
 	if (error) return <p className="py-6 text-destructive">Couldn’t load the schedule for {longDate(date)}.</p>;
 	if (!day) return <Skeleton className="mt-4 h-32" />;
 	return (
@@ -82,15 +83,16 @@ function Agenda({ date, today }: { date: string; today: DayOverviewResponse }) {
 				<ol className="animate-fade divide-y divide-border/70">
 					{day.events.map((e, i) => {
 						const live = !e.all_day && Date.parse(e.start) <= now && Date.parse(e.end) > now;
+							const past = date === today.today && !e.all_day && Date.parse(e.end) <= now;
 						return (
 							<li key={e.event_id + e.occurrence_date} className="flex min-h-15 items-center gap-3 py-3 sm:gap-5">
 								<span className="w-21 shrink-0 text-[13px] text-muted-foreground tabular-nums">{eventTime(e, day.timezone)}</span>
 								<span className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: e.color ?? colors[i % colors.length] }} />
 								<div className="min-w-0 flex-1">
-									<p className="font-medium wrap-anywhere">{e.title}</p>
+									<p className={cn("font-medium wrap-anywhere", past && "text-muted-foreground")}>{e.title}</p>
 									{e.location && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3 shrink-0" />{e.location}</p>}
 								</div>
-								{live && <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Now</span>}
+								{(live || upcoming === e) && <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">{live ? "Now" : "Next"}</span>}
 							</li>
 						);
 					})}

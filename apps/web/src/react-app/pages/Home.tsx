@@ -1,8 +1,4 @@
-// Home: the whole life at a glance. A pulse row (habits, food, money, goals),
-// what needs attention across every module, today's plan with habits to tick
-// and meals to log, then money, goals and the last four weeks' consistency.
-// Each section loads on its own, so one slow or failing module doesn't hold up
-// the rest; each links on to its module's own page.
+// Independent requests keep daily actions available while longer-term trends load.
 import { AlertTriangle, ArrowRight, BellRing, CalendarDays, Flame, ArrowUpRight, Sparkles, PiggyBank, Repeat, Salad, Target, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -16,12 +12,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CategoryDot } from "@/components/category-badge";
 import { AnimatedNumber } from "@/components/motion";
 import { Reminders, type Reminder } from "@/components/reminders";
+import { HabitCalendar } from "@/components/life/habit-trend";
+import { NextStep } from "@/components/life/next-step";
 import { Schedule } from "@/components/life/schedule";
 import { AreaIcon } from "@/components/life/area-icon";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
 import { MealsToday } from "@/components/meals/meals-today";
-import { addDays, longDate, timeLeft, weekStart } from "@/lib/dates";
-import { optimistic, saveHabitChange, scheduleText } from "@/lib/habits";
+import { addDays, longDate, timeLeft, weekStart, toWall, shortDate } from "@/lib/dates";
+import { completion, needsCheckIn, optimistic, saveHabitChange, scheduleText } from "@/lib/habits";
 import { cn } from "@/lib/utils";
 import { money, monthLabel } from "@/format";
 import { href } from "@/router";
@@ -48,21 +46,32 @@ function useLoad<T>(fn: (() => Promise<T>) | null, deps: unknown[]) {
 	return { data, error, reload, setData };
 }
 
-function greeting() {
-	const h = new Date().getHours();
+function greeting(h: number) {
 	return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
 export function Home() {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 60_000);
+		return () => clearInterval(timer);
+	}, []);
 	const day = useLoad(() => getToday(), []);
+	const wall = day.data && toWall(new Date(now).toISOString(), day.data.timezone);
+	const localDate = wall?.slice(0, 10);
+	const reloadDay = day.reload;
+	useEffect(() => {
+		if (localDate && localDate !== day.data?.today) reloadDay();
+	}, [localDate, day.data?.today, reloadDay]);
+	const hour = wall ? Number(wall.slice(11, 13)) : new Date(now).getHours();
 	const settings = useLoad(getLifeSettings, []);
 	const fin = useLoad(() => getDashboard(null), []);
 	const budgets = useLoad(getBudgets, []);
 	const subs = useLoad(getRecurring, []);
 	const goals = useLoad(() => listGoals("active"), []);
 	const today = day.data?.today ?? null;
-	const from = today ? addDays(weekStart(today), -21) : null;
-	const habitDays = useLoad(today && from ? () => getHabitDays(from, today) : null, [today]);
+	const from = today ? addDays(weekStart(today, settings.data?.week_start), -21) : null;
+	const habitDays = useLoad(today && from ? () => getHabitDays(from, today) : null, [from, today]);
 	const review = useLoad(today ? () => getMealReview(weekStart(today)) : null, [today]);
 	const [meals, setMeals] = useState<DayStatus | null>(null);
 	const [mealError, setMealError] = useState(false);
@@ -74,16 +83,20 @@ export function Home() {
 		await saveHabitChange(h, d.date, c);
 		day.reload();
 		habitDays.reload();
+		if (h.goal_id) goals.reload();
 	};
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<section className="welcome px-5 py-6 sm:px-8 sm:py-7 lg:px-9">
+			<section className="welcome px-5 py-5 sm:px-8 sm:py-6 lg:px-9">
 				<p className="flex min-h-5 items-center gap-2 text-[13px] font-medium opacity-85">
 					<CalendarDays className="size-4" aria-hidden />
 					{today && <time dateTime={today}>{longDate(today)}</time>}
 				</p>
-				<h1 className="mt-2 mb-5">{greeting()}</h1>
+				<h1 className="mt-1.5">{greeting(hour)}</h1>
+				<div className="mt-2 mb-4 flex h-5 items-center sm:max-w-[48%]">
+					{day.data && <NextStep day={day.data} goals={goals.data?.goals ?? []} now={now} />}
+				</div>
 				<div className="flex flex-wrap gap-2.5">
 					<Button asChild>
 						<a href={href("/today")}>Plan my day <ArrowRight /></a>
@@ -96,20 +109,20 @@ export function Home() {
 
 			<Pulse failed={{ habits: !!day.error, meals: !!day.error || mealError, money: !!fin.error, goals: !!goals.error }} day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} goals={goals.data?.goals ?? null} />
 
-			<Attention day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} subs={subs.data} goals={goals.data?.goals ?? null} />
+			<Attention late={hour >= 17} day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} subs={subs.data} goals={goals.data?.goals ?? null} />
 
 			<div className="grid gap-4 md:gap-5 lg:grid-cols-2">
 				{day.error ? <ErrorCard title="Today" error={day.error} /> : day.data ? (
 					<>
-						<Schedule key={today} day={day.data} weekStartsOn={settings.data?.week_start} />
 						<DailyHabits day={day.data} onChange={(h, c) => void changeHabit(h, c)} />
+						<Schedule key={today} day={day.data} weekStartsOn={settings.data?.week_start} />
 					</>
 				) : <><Skeleton className="h-80" /><Skeleton className="h-80" /></>}
-				{day.data && <MealsToday date={day.data.today} future={false} onDay={setMeals} onError={setMealError} showReminders={false} />}
 				<GoalsCard goals={goals.data?.goals ?? null} error={goals.error} />
-				<MoneyCard fin={fin.data} error={fin.error} budgets={budgets.data} subs={subs.data} />
+				{day.data && <MealsToday date={day.data.today} future={false} onDay={setMeals} onError={setMealError} showReminders={false} />}
 				{day.data && (habitDays.error ? <ErrorCard title="Consistency" error={habitDays.error} /> :
 					<ConsistencyCard days={habitDays.data} from={from} today={today} review={review.data} />)}
+				<MoneyCard fin={fin.data} error={fin.error} budgets={budgets.data} subs={subs.data} />
 			</div>
 		</div>
 	);
@@ -161,15 +174,17 @@ function budgetMonth(fin: MoneyData | null, budgets: BudgetOverview | null) {
 }
 
 function Pulse({ day, meals, fin, budgets, goals, failed }: { failed: Record<"habits" | "meals" | "money" | "goals", boolean>; day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; goals: GoalWithProgress[] | null }) {
-	const due = day?.habits.filter((h) => h.stats.due_today) ?? [];
+	const due = day?.habits.filter((h) => h.stats.due_today && h.stats.today !== "skipped") ?? [];
 	const done = due.filter((h) => h.stats.today === "done").length;
+	const pending = due.filter(needsCheckIn).length;
 	const best = day?.habits.reduce<HabitWithStats | null>((b, h) => (!b || h.stats.current_streak > b.stats.current_streak ? h : b), null);
 
 	const bm = budgetMonth(fin, budgets);
 	const spent = fin?.kpis.spent ?? 0;
 	const budget = bm?.total.budget ?? null;
 
-	const onTrack = goals?.filter((g) => g.progress.pace !== "behind").length ?? 0;
+	const behind = goals?.filter((g) => g.progress.pace === "behind").length ?? 0;
+	const onTrack = goals?.filter((g) => g.progress.pace && g.progress.pace !== "behind").length ?? 0;
 
 	return (
 		<div className="grid grid-cols-2 gap-3 xl:gap-5 lg:grid-cols-4">
@@ -188,7 +203,7 @@ function Pulse({ day, meals, fin, budgets, goals, failed }: { failed: Record<"ha
 						<span className="text-base font-normal tracking-normal text-muted-foreground"> / {due.length}</span>
 					</>
 				}
-				note={best && best.stats.current_streak > 0 ? `Longest streak: ${best.name}, ${best.stats.current_streak} ${best.stats.streak_unit}${best.stats.current_streak === 1 ? "" : "s"}` : due.length ? done === due.length ? "All habits complete" : `${due.length - done} remaining today` : "No habits due today"}
+				note={best && best.stats.current_streak > 0 ? `Longest streak: ${best.name}, ${best.stats.current_streak} ${best.stats.streak_unit}${best.stats.current_streak === 1 ? "" : "s"}` : due.length ? done === due.length ? "All habits complete" : pending ? `${pending} remaining today` : "No more check-ins due" : "No habits due today"}
 			/>
 			<PulseTile
 				index={1}
@@ -209,6 +224,23 @@ function Pulse({ day, meals, fin, budgets, goals, failed }: { failed: Record<"ha
 			/>
 			<PulseTile
 				index={2}
+				failed={failed.goals}
+				to={href("/goals")}
+				label="Goals on track"
+				icon={Target}
+				color="#9065cf"
+				loading={!goals}
+				ring={goals?.length ? onTrack / goals.length : null}
+				value={
+					<>
+						{onTrack}
+						<span className="text-base font-normal tracking-normal text-muted-foreground"> / {goals?.length ?? 0}</span>
+					</>
+				}
+				note={!goals?.length ? "No active goals" : behind ? `${behind} behind pace` : onTrack === goals.length ? "All on track" : `${goals.length - onTrack} without a pace`}
+			/>
+			<PulseTile
+				index={3}
 				failed={failed.money}
 				to={href("/money")}
 				label={fin && fin.period !== "all" ? `Spent in ${monthLabel(fin.period, "short").split(" ")[0]}` : "Spent"}
@@ -227,35 +259,17 @@ function Pulse({ day, meals, fin, budgets, goals, failed }: { failed: Record<"ha
 								: `Net ${money(fin.kpis.net, fin.currency)}`
 				}
 			/>
-			<PulseTile
-				index={3}
-				failed={failed.goals}
-				to={href("/goals")}
-				label="Goals on track"
-				icon={Target}
-				color="#9065cf"
-				loading={!goals}
-				ring={goals?.length ? onTrack / goals.length : null}
-				value={
-					<>
-						{onTrack}
-						<span className="text-base font-normal tracking-normal text-muted-foreground"> / {goals?.length ?? 0}</span>
-					</>
-				}
-				note={!goals?.length ? "No active goals" : goals.length - onTrack ? `${goals.length - onTrack} behind pace` : "All on track"}
-			/>
 		</div>
 	);
 }
 
 // --- Needs attention ----------------------------------------------------------
 
-function Attention({ day, meals, fin, budgets, subs, goals }: { day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; subs: RecurringOverview | null; goals: GoalWithProgress[] | null }) {
+function Attention({ late, day, meals, fin, budgets, subs, goals }: { late: boolean; day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; subs: RecurringOverview | null; goals: GoalWithProgress[] | null }) {
 	const nudges = useMemo(() => {
 		const out: Reminder[] = [];
 		for (const b of meals?.brief ?? []) if (!b.startsWith("Meals today")) out.push({ key: `meal:${b}`, icon: BellRing, text: b, to: href("/meals"), tone: "brand" });
 		// A streak of 3+ that breaks today unless the habit gets done.
-		const late = new Date().getHours() >= 17;
 		for (const h of day?.habits ?? [])
 			if (late && h.kind === "build" && h.stats.due_today && h.stats.today === "open" && h.stats.current_streak >= 3)
 				out.push({ key: `habit:${h.id}`, icon: Flame, text: `Keep your ${h.stats.current_streak}-${h.stats.streak_unit} streak: ${h.name}`, to: href("/today"), tone: "warning" });
@@ -265,7 +279,7 @@ function Attention({ day, meals, fin, budgets, subs, goals }: { day: DayOverview
 		if (fin?.flagged.count) out.push({ key: "flagged", icon: AlertTriangle, text: `${fin.flagged.count} unusual ${fin.flagged.count === 1 ? "charge" : "charges"} to check`, to: href("/transactions", { month: fin.period === "all" ? null : fin.period, flagged: "1" }), tone: "warning" });
 		for (const s of subs?.subscriptions ?? []) for (const w of s.warnings) out.push({ key: `sub:${s.id}:${w.code}`, icon: Repeat, text: `${s.merchant}: ${w.message}`, to: href("/subscriptions"), tone: "warning" });
 		return out;
-	}, [day, meals, fin, budgets, subs, goals]);
+	}, [late, day, meals, fin, budgets, subs, goals]);
 
 	return <Reminders items={nudges} />;
 }
@@ -274,18 +288,19 @@ function habitDetail(h: HabitWithStats) {
 	if (h.stats.today === "skipped") return "Excused";
 	if (h.stats.today === "missed") return h.kind === "avoid" ? "Slipped" : "Missed";
 	if (h.target_count > 1) return `${h.stats.today_count} of ${h.target_count} ${h.unit ?? ""}`;
-	return h.stats.current_streak > 0 ? <StreakBadge habit={h} /> : scheduleText(h);
+	return h.stats.current_streak > 0 ? <StreakBadge habit={h} /> : h.goal_title ?? scheduleText(h);
 }
 
 function DailyHabits({ day, onChange }: { day: DayOverviewResponse; onChange: (h: HabitWithStats, c: HabitChange) => void }) {
 	const due = day.habits.filter((h) => h.stats.due_today);
 	const done = due.filter((h) => h.stats.today === "done").length;
+	const scheduled = due.filter((h) => h.stats.today !== "skipped").length;
 	return (
 		<Card className="gap-3">
 			<CardHeader>
 				<CardTitle className="flex flex-wrap items-center gap-2">
 					<Flame className="size-5 text-orange-500" aria-hidden /> Daily habits
-					{due.length > 0 && <span aria-live="polite" className="rounded-full bg-muted px-2 py-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {due.length} done</span>}
+					{due.length > 0 && <span aria-live="polite" className="rounded-full bg-muted px-2 py-1 text-xs font-medium tracking-normal text-muted-foreground">{scheduled ? `${done} of ${scheduled} done` : "All excused"}</span>}
 				</CardTitle>
 				<CardAction><a className="home-link" href={href("/habits")}>All habits <ArrowUpRight /></a></CardAction>
 			</CardHeader>
@@ -297,7 +312,7 @@ function DailyHabits({ day, onChange }: { day: DayOverviewResponse; onChange: (h
 				) : (
 					<ul className="divide-y divide-border/70">
 						{due.map((h) => (
-							<li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 last:pb-0">
+							<li id={"daily-" + h.id} key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 last:pb-0">
 								<div className="flex min-w-28 flex-1 items-center gap-3">
 									<AreaIcon area={h.area} />
 									<div className="min-w-0">
@@ -354,7 +369,7 @@ function MoneyCard({ fin, error, budgets, subs }: { fin: MoneyData | null; error
 						<div>
 							<div className="flex h-24 items-end gap-2" role="group" aria-label={`Spending and income, last ${months.length} months`}>
 								{months.map((m) => (
-									<a key={m.month} href={href("/money", { period: m.month })} className="group/bar flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${monthLabel(m.month)}: spent ${money(m.spent, c)}, income ${money(m.income, c)}`}>
+									<a key={m.month} href={href("/money", { period: m.month })} className="group/bar flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${monthLabel(m.month)}, spent ${money(m.spent, c)}, income ${money(m.income, c)}`} title={`${monthLabel(m.month)}: spent ${money(m.spent, c)}, income ${money(m.income, c)}`}>
 										<span className="flex w-full flex-1 items-end justify-center gap-0.5">
 											<span className="w-1/3 rounded-t-sm bg-primary/30 transition-colors group-hover/bar:bg-primary/45" style={{ height: `${(m.income / max) * 100}%` }} />
 											<span className={cn("w-1/3 rounded-t-sm transition-colors", m.month === fin.period ? "bg-primary" : "bg-primary/65 group-hover/bar:bg-primary/80")} style={{ height: `${(m.spent / max) * 100}%` }} />
@@ -464,10 +479,7 @@ function GoalsCard({ goals, error }: { goals: GoalWithProgress[] | null; error: 
 
 function ConsistencyCard({ days, from, today, review }: { days: HabitDaySummary[] | null; from: string | null; today: string | null; review: WeeklyReview | null }) {
 	if (!days || !from || !today) return <Skeleton className="h-80" />;
-	const byDate = new Map(days.map((d) => [d.date, d]));
-	const cells = Array.from({ length: 28 }, (_, i) => addDays(from, i));
-	const scored = days.filter((d) => d.due > 0 && d.date <= today);
-	const rate = scored.length ? scored.reduce((a, d) => a + d.done / d.due, 0) / scored.length : null;
+	const { done, due, rate } = completion(days);
 	const s = review?.summary;
 	return (
 		<Card>
@@ -475,31 +487,11 @@ function ConsistencyCard({ days, from, today, review }: { days: HabitDaySummary[
 				<CardTitle className="flex items-center gap-2">
 					<Flame className="size-4 text-primary" aria-hidden /> Consistency
 				</CardTitle>
-				<CardDescription>{rate !== null ? `${Math.round(rate * 100)}% of due habits done, last 4 weeks` : "Habits done, last 4 weeks"}</CardDescription>
+				<CardDescription>{due ? `${done} of ${due} check-ins completed (${rate})` : "No habits due"} · {shortDate(from, { month: "short", day: "numeric" })} to today</CardDescription>
+				<CardAction><a className="home-link" href={href("/habits")}>Habits <ArrowUpRight /></a></CardAction>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				<div>
-					<div className="mb-1 grid grid-cols-7 gap-1.5 text-center text-[10px] text-muted-foreground" aria-hidden>
-						{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-							<span key={i}>{d}</span>
-						))}
-					</div>
-					<div className="grid grid-cols-7 gap-1.5" role="img" aria-label="Habit completion per day for the last four weeks">
-						{cells.map((d) => {
-							const x = byDate.get(d);
-							const future = d > today;
-							const r = x && x.due ? x.done / x.due : null;
-							return (
-								<span
-									key={d}
-									title={future ? d : x?.due ? `${d}: ${x.done} of ${x.due}` : `${d}: nothing due`}
-									className={cn("h-8 rounded-[6px]", future ? "border border-dashed border-border" : r === null ? "bg-muted/60" : "bg-primary", d === today && "ring-2 ring-ring/60 ring-offset-1 ring-offset-card")}
-									style={r !== null && !future ? { opacity: 0.18 + r * 0.82 } : undefined}
-								/>
-							);
-						})}
-					</div>
-				</div>
+				<HabitCalendar days={days} from={from} today={today} />
 				{s && (
 					<div className="space-y-1.5 border-t pt-3 text-sm">
 						<p className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">

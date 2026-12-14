@@ -45,3 +45,9 @@ export function timeLeft(days: number) {
 	if (days === 0) return "Due today";
 	return `${days} ${days === 1 ? "day" : "days"} left`;
 }
+
+export function nextEvent(events: Occurrence[], now: number) {
+	return events
+		.filter((e) => !e.all_day && Date.parse(e.end) > now)
+		.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+}

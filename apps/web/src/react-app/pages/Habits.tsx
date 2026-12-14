@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { HabitCheck, StreakBadge, WeekStrip, type HabitChange } from "@/components/life/habit-check";
 import { AreaIcon } from "@/components/life/area-icon";
+import { HabitWeek } from "@/components/life/habit-trend";
 import { HabitForm } from "@/components/life/habit-form";
 import { HabitHistory } from "@/components/life/habit-history";
 import { Button, menuItemClass, popupClass } from "@/components/life/ui";
@@ -72,6 +73,8 @@ export function Habits() {
 					<Plus /> Add habit
 				</Button>
 			</PageHeader>
+
+			{data && active.length > 0 && <HabitWeek habits={active} today={data.today} />}
 
 			{!data ? (
 				<div className="grid gap-4 lg:grid-cols-2">
