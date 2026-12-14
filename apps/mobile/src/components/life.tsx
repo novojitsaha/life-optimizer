@@ -1,6 +1,6 @@
 // Habit and goal building blocks shared by Today, Habits and Goals.
 import { Alert, Pressable, Text, View } from "react-native";
-import type { DayState, HabitLogStatus, HabitWithStats, Occurrence } from "@shared/life";
+import type { DayState, HabitLogStatus, HabitWithStats, Occurrence } from "@life-optimizer/shared/life";
 import { clearHabitLog, setHabitLog } from "@/lib/api";
 import { toWall } from "@/lib/dates";
 import { showError, tick } from "@/lib/notify";

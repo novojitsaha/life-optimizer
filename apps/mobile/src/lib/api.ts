@@ -16,8 +16,8 @@ import type {
 	StatementReview,
 	ConfirmReviewBody,
 	TransactionList,
-} from "@shared/api";
-import type { Category } from "@shared/categories";
+} from "@life-optimizer/shared/api";
+import type { Category } from "@life-optimizer/shared/categories";
 import type {
 	CalendarEvent,
 	CalendarSourceInfo,
@@ -32,8 +32,8 @@ import type {
 	HabitDaySummary,
 	HabitWithStats,
 	Occurrence,
-} from "@shared/life";
-import type { Batch, CookSession, DayStatus, PantryStatus, Receipt, WeeklyReview, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "@shared/meals";
+} from "@life-optimizer/shared/life";
+import type { Batch, CookSession, DayStatus, PantryStatus, Receipt, WeeklyReview, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "@life-optimizer/shared/meals";
 
 export class ApiError extends Error {
 	constructor(

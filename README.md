@@ -34,29 +34,42 @@ Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudfl
 
 ## Quick start
 
-You need Node.js and a Cloudflare account (Workers AI needs the Workers Paid plan).
+You need Node.js 22, [pnpm](https://pnpm.io) (`corepack enable` sets it up) and a Cloudflare account (Workers AI needs the Workers Paid plan).
 
 ```bash
-npm install
-npm run db:migrate:local
-npm run seed:local   # optional: six months of made-up data
-npm run dev          # http://localhost:5173
+pnpm install
+pnpm db:migrate:local
+pnpm seed:local      # optional: six months of made-up data
+pnpm dev             # http://localhost:5173
 ```
 
 Workers AI has no local simulation, so the dev server calls the real models on your account.
 
-Every merge to `main` runs the checks, applies D1 migrations and deploys through GitHub Actions; see [Deploy](docs/architecture.md#deploy) for the secrets it needs. To deploy by hand, log in with `npx wrangler login`, then run `npm run db:migrate:remote` and `npm run deploy`. Put the app behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) on a custom domain.
+Every merge to `main` runs the checks, applies D1 migrations and deploys through GitHub Actions; see [Deploy](docs/architecture.md#deploy) for the secrets it needs. To deploy by hand, log in with `pnpm --filter @life-optimizer/web exec wrangler login`, then run `pnpm db:migrate:remote` and `pnpm run deploy`. Put the app behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) on a custom domain.
 
 For the mobile app, see [apps/mobile/README.md](apps/mobile/README.md).
 
 ## Development
 
 ```bash
-npm test             # unit tests (Vitest)
-npm run typecheck
-npm run lint
-npm run eval:chat    # tool-calling eval against the synthetic data
+pnpm test            # unit tests (Vitest)
+pnpm typecheck       # web, mobile and shared
+pnpm lint
+pnpm --filter @life-optimizer/web eval:chat   # tool-calling eval against the synthetic data
 ```
+
+## Repository layout
+
+A [pnpm workspace](https://pnpm.io/workspaces):
+
+```
+apps/web          Cloudflare Worker (API, chat, MCP) and the React web app, with D1 migrations
+apps/mobile       Expo app for iOS and Android
+packages/shared   Types, request schemas and categories used by all of the above
+docs/             Architecture notes and screenshots
+```
+
+Run a script in one app with `pnpm --filter @life-optimizer/web <script>`, or `cd` into it and run `pnpm <script>`.
 
 ## Documentation
 
@@ -64,7 +77,7 @@ npm run eval:chat    # tool-calling eval against the synthetic data
 - [Mobile parity](docs/mobile-parity.md): which web features the mobile app covers.
 - [AGENTS.md](AGENTS.md): conventions for coding agents.
 
-Never commit real bank statements. `.gitignore` blocks PDFs outside `test-fixtures/`.
+Never commit real bank statements. `.gitignore` blocks PDFs outside `apps/web/test-fixtures/`.
 
 ## License
 

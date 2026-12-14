@@ -4,7 +4,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import type { Recipe } from "@shared/meals";
+import type { Recipe } from "@life-optimizer/shared/meals";
 import { updateRecipe } from "@/lib/api";
 import { attempt, confirm, tick } from "@/lib/notify";
 import { Badge, Button, Card, Divider, Empty, HStack, Sheet, Txt, VStack, useColors } from "@/ui";

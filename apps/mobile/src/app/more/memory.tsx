@@ -3,7 +3,7 @@
 import { Stack, router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import type { Memory as Note } from "@shared/api";
+import type { Memory as Note } from "@life-optimizer/shared/api";
 import { addMemory, deleteMemory, listMemories, updateMemory } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { attempt, confirm, showError } from "@/lib/notify";

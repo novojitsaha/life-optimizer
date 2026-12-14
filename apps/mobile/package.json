@@ -1,10 +1,11 @@
 {
-  "name": "life-optimizer-mobile",
+  "name": "@life-optimizer/mobile",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@ai-sdk/react": "^4.0.163",
     "@expo/ui": "~58.1.2",
+    "@life-optimizer/shared": "workspace:*",
     "@stardazed/streams-text-encoding": "^1.0.2",
     "@ungap/structured-clone": "^1.4.0",
     "ai": "^7.0.159",

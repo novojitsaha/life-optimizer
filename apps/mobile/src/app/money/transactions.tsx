@@ -3,7 +3,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { CATEGORIES } from "@shared/categories";
+import { CATEGORIES } from "@life-optimizer/shared/categories";
 import { getDashboard, listMerchants, listTransactions } from "@/lib/api";
 import { monthLabel, money } from "@/lib/format";
 import { useLoad } from "@/lib/use-load";
