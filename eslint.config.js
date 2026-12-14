@@ -23,6 +23,8 @@ export default tseslint.config(
 				"warn",
 				{ allowConstantExport: true },
 			],
+			// A leading underscore marks a value left out on purpose, e.g. `{ page: _p, ...rest }`.
+			"@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }],
 		},
 	},
 );
