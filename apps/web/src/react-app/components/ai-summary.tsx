@@ -52,8 +52,8 @@ export function AiSummary({ month }: { month: string }) {
 					</span>
 					AI summary
 				</CardTitle>
-				<CardDescription>Written from this month's numbers; check details in the charts below</CardDescription>
-				<CardAction className="flex items-center gap-2">
+				<CardDescription>Generated from your transactions. Check the charts for details.</CardDescription>
+				<CardAction className="flex flex-wrap items-center justify-end gap-2">
 					{generating && (
 						<Badge variant="outline">
 							<Loader2 className="animate-spin" /> {digest ? "Updating" : "Writing"}

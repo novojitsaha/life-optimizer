@@ -26,17 +26,23 @@ function plannedText(s: DaySlot): string {
 }
 
 /** `onDay` hears every new day status (load and each log), e.g. for a summary elsewhere on the page. */
-export function MealsToday({ date, future, onDay }: { date: string; future: boolean; onDay?: (d: DayStatus) => void }) {
+export function MealsToday({ date, future, onDay, onError, showReminders = true }: { onError?: (failed: boolean) => void; showReminders?: boolean; date: string; future: boolean; onDay?: (d: DayStatus) => void }) {
 	const [day, setDay] = useState<DayStatus | null>(null);
+	const [error, setError] = useState(false);
 	const [brief, setBrief] = useState<string[]>([]);
 	const [busy, setBusy] = useState<MealSlot | null>(null);
 	const [said, setSaid] = useState("");
 	const load = useCallback(() => {
 		getMealDay(date).then((d) => {
 			setDay(d);
+			setError(false);
+			onError?.(false);
 			setBrief((d.brief ?? []).filter((l) => !l.startsWith("Meals today") && !l.startsWith("Cook session")));
-		}, (e: Error) => toast.error(e.message));
-	}, [date]);
+		}, () => {
+			setError(true);
+			onError?.(true);
+		});
+	}, [date, onError]);
 	useEffect(load, [load]);
 	const onDayRef = useRef(onDay);
 	useEffect(() => {
@@ -76,6 +82,14 @@ export function MealsToday({ date, future, onDay }: { date: string; future: bool
 		}
 	};
 
+	if (error) return (
+		<Card>
+			<CardContent className="flex items-center justify-between gap-2">
+				<p role="alert">Couldn’t load meals.</p>
+				<Button variant="outline" onClick={load}>Try again</Button>
+			</CardContent>
+		</Card>
+	);
 	if (!day) return <Skeleton className="h-56" />;
 	const planned = day.slots.some((s) => s.planned);
 	const pct = day.target ? Math.min(100, (day.eaten.kcal / day.target.kcal) * 100) : 0;
@@ -99,8 +113,8 @@ export function MealsToday({ date, future, onDay }: { date: string; future: bool
 				</CardDescription>
 				{day.target && <Progress value={pct} aria-label={`${Math.round(day.eaten.kcal)} of ${day.target.kcal} kcal eaten`} className="mt-1" />}
 			</CardHeader>
-			<CardContent className="space-y-3">
-				{brief.length > 0 && (
+			<CardContent className="flex flex-1 flex-col gap-3">
+				{showReminders && brief.length > 0 && (
 					<ul className="space-y-1 rounded-lg bg-amber-500/10 p-2 text-sm" aria-label="Reminders">
 						{brief.map((b) => (
 							<li key={b} className="flex gap-2">
@@ -120,12 +134,13 @@ export function MealsToday({ date, future, onDay }: { date: string; future: bool
 					</a>
 				))}
 				{!planned && !day.slots.some((s) => s.logs.length) ? (
-					<p className="text-sm text-muted-foreground">
-						No meals planned.{" "}
+					<div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl bg-muted/60 p-4 text-sm">
+						<img src="/meal.svg" width="106" height="71" alt="" />
+						<p className="font-medium">No meals planned</p>
 						<a className="font-medium text-primary underline-offset-4 hover:underline" href={href("/meals")}>
-							Plan the week
+							Plan the week →
 						</a>
-					</p>
+					</div>
 				) : (
 					<ul className="divide-y">
 						{day.slots.map((s) => {
@@ -168,7 +183,7 @@ export function MealsToday({ date, future, onDay }: { date: string; future: bool
 				)}
 				{!future && (
 					<a href={href("/chat")} className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline">
-						<MessageSquare className="size-3.5" aria-hidden="true" /> Ate something else? Tell the chat
+						<MessageSquare className="size-3.5" aria-hidden="true" /> Log a meal in chat
 					</a>
 				)}
 				<p className="sr-only" aria-live="polite">

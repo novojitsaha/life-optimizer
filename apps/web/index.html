@@ -3,15 +3,17 @@
 	<head>
 		<meta charset="UTF-8" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<meta name="theme-color" content="#f9f9fc" media="(prefers-color-scheme: light)" />
-		<meta name="theme-color" content="#0f1017" media="(prefers-color-scheme: dark)" />
+		<meta name="theme-color" content="#f6f8f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#101917" media="(prefers-color-scheme: dark)" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>Life Optimizer</title>
 		<script>
 			// Apply the saved accent before first paint (see src/react-app/accents.ts).
 			try {
+				var mode = localStorage.getItem("vite-ui-theme");
+				if (mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
 				var a = localStorage.getItem("life-accent");
-				if (a && a !== "violet") document.documentElement.setAttribute("data-accent", a);
+				if (a && a !== "forest") document.documentElement.setAttribute("data-accent", a);
 			} catch (e) {}
 		</script>
 	</head>

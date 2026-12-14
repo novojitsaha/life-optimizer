@@ -93,12 +93,12 @@ export function Dashboard({ params }: { params: URLSearchParams }) {
 
 			<KpiCards kpis={data.kpis} previous={data.previous} currency={c} trend={data.trend} period={data.period} />
 
-			{isMonth && <AiSummary month={data.period} />}
-
 			<div className="grid gap-4 md:gap-5 lg:grid-cols-5">
 				<CategoryDonut data={data} className="lg:col-span-2" onSelect={(cat) => navigate("/transactions", { ...(isMonth ? { month: data.period } : {}), category: cat })} />
 				<CategoryList data={data} className="lg:col-span-3" link={(cat) => txLink({ category: cat })} />
 			</div>
+
+			{isMonth && <AiSummary month={data.period} />}
 
 			<SpendingTrend data={data} />
 

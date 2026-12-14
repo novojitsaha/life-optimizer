@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CategoryBadge } from "@/components/category-badge";
 import { DataTable, SortHeader } from "@/components/data-table";
+import { Button as SdkButton } from "@/components/life/ui";
 import { PageHeader } from "@/components/page-header";
 import { deleteStatement, getStatement, listStatements, uploadStatement } from "@/api";
 import { formatDate, money } from "@/format";
@@ -30,33 +31,36 @@ export function overlapText(s: Statement): string | null {
 
 export function Statements() {
 	const [statements, setStatements] = useState<Statement[] | null>(null);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [toDelete, setToDelete] = useState<Statement | null>(null);
 
-	const refresh = useCallback(async () => {
-		try {
-			setStatements(await listStatements());
-		} catch (e) {
-			toast.error((e as Error).message);
-		}
-	}, []);
+	const [revision, setRevision] = useState(0);
+	const refresh = useCallback(() => setRevision((value) => value + 1), []);
 	useEffect(() => {
 		let cancelled = false;
 		listStatements().then(
-			(l) => !cancelled && setStatements(l),
-			(e: Error) => !cancelled && toast.error(e.message),
+			(rows) => {
+				if (cancelled) return;
+				setStatements(rows);
+				setLoadFailed(false);
+			},
+			() => !cancelled && setLoadFailed(true),
 		);
-		return () => {
-			cancelled = true;
-		};
-	}, []);
+		return () => { cancelled = true; };
+	}, [revision]);
 	const busy = statements?.some((s) => s.status === "uploaded" || s.status === "processing") ?? false;
 	const toReview = statements?.filter((s) => s.status === "review") ?? [];
 	useEffect(() => {
 		if (!busy) return;
-		const t = setInterval(() => void refresh(), POLL_MS);
+		const t = setInterval(refresh, POLL_MS);
 		return () => clearInterval(t);
 	}, [busy, refresh]);
+
+	const openStatement = useCallback((s: Statement) => {
+		if (s.status === "done") setSelected(s.id);
+		if (s.status === "review") navigate("/statements/review", { id: s.id });
+	}, []);
 
 	const columns = useMemo<ColumnDef<Statement, unknown>[]>(
 		() => [
@@ -68,7 +72,18 @@ export function Statements() {
 					const overlap = overlapText(s);
 					return (
 						<div className="max-w-[360px] space-y-1">
-							<div className="truncate font-medium">{s.filename}</div>
+							{s.status === "done" || s.status === "review" ? (
+								<SdkButton
+									variant="link"
+									className="block h-auto max-w-full truncate p-0 text-left"
+									onClick={(event) => {
+										event.stopPropagation();
+										openStatement(s);
+									}}
+								>
+									{s.filename}
+								</SdkButton>
+							) : <div className="truncate font-medium">{s.filename}</div>}
 							{overlap && (
 								<p className="flex items-center gap-1 text-xs text-muted-foreground">
 									<Layers className="size-3" /> {overlap}
@@ -134,14 +149,14 @@ export function Statements() {
 				enableHiding: false,
 			},
 		],
-		[],
+		[openStatement],
 	);
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
 			<PageHeader
 				title="Statements"
-				description="Upload bank statement PDFs. Overlapping statements are fine: transactions already imported are recognised and not counted twice."
+				description="Upload PDF statements. Transactions you’ve already imported are counted once."
 				className="animate-none"
 			/>
 			<Upload onUploaded={refresh} />
@@ -163,17 +178,28 @@ export function Statements() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Uploaded statements</CardTitle>
-					<CardDescription>Click a statement to see its transactions, or to review one that's waiting.</CardDescription>
+					<CardDescription>Open a statement to review categories or see transactions.</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<DataTable
-						columns={columns}
-						data={statements ?? []}
-						initialSorting={[{ id: "uploaded_at", desc: true }]}
-						initialHidden={{ uploaded_at: true }}
-						onRowClick={(s) => (s.status === "done" ? setSelected(s.id) : s.status === "review" && navigate("/statements/review", { id: s.id }))}
-						empty={statements ? "No statements yet." : "Loading…"}
-					/>
+					{loadFailed && (
+						<Alert className="mb-3">
+							<CircleAlert className="text-warning" />
+							<AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+								{statements ? "Couldn’t refresh statements. Showing the last available list." : "Couldn’t load your statements."}
+								<SdkButton variant="outline" size="sm" onClick={refresh}>Try again</SdkButton>
+							</AlertDescription>
+						</Alert>
+					)}
+					{(!loadFailed || statements) && (
+						<DataTable
+							columns={columns}
+							data={statements ?? []}
+							initialSorting={[{ id: "uploaded_at", desc: true }]}
+							initialHidden={{ uploaded_at: true }}
+							onRowClick={openStatement}
+							empty={statements ? "No statements yet." : "Loading…"}
+						/>
+					)}
 				</CardContent>
 			</Card>
 			<StatementSheet id={selected} onClose={() => setSelected(null)} />
@@ -198,7 +224,7 @@ export function Statements() {
 									const r = await deleteStatement(toDelete.id);
 									toast.success(`Statement deleted, with ${r.deleted_transactions} transactions no other statement contains.`);
 									setToDelete(null);
-									void refresh();
+									refresh();
 								} catch (e) {
 									toast.error((e as Error).message);
 								}

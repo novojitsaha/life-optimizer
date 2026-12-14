@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Flame, Plus, Sparkles, Target } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { DayOverviewResponse, HabitWithStats, Occurrence } from "@life-optimizer/shared/life";
+import type { DayOverviewResponse, HabitWithStats } from "@life-optimizer/shared/life";
 import { createHabit, getToday } from "@/api";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,21 +11,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
+import { PaceBadge } from "@/components/life/pace-badge";
+import { AreaIcon } from "@/components/life/area-icon";
 import { HabitForm } from "@/components/life/habit-form";
 import { MealsToday } from "@/components/meals/meals-today";
 import { Button } from "@/components/life/ui";
-import { toWall } from "@/lib/dates";
+import { addDays, eventTime, longDate, timeLeft } from "@/lib/dates";
 import { optimistic, saveHabitChange } from "@/lib/habits";
 import { href, navigate } from "@/router";
-
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-
-export const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-
-export function eventTime(o: Occurrence, tz: string): string {
-	if (o.all_day) return "All day";
-	return `${toWall(o.start, tz).slice(11)}–${toWall(o.end, tz).slice(11)}`;
-}
 
 const STARTERS = [
 	{ name: "Read 20 minutes", kind: "build" as const, area: "learning" as const },
@@ -115,9 +108,10 @@ export function Today({ params }: { params: URLSearchParams }) {
 							) : (
 								<ul className="divide-y">
 									{[...due, ...other].map((h) => (
-										<li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
-											<div className="min-w-0 flex-1">
-												<p className="flex items-center gap-2 truncate font-medium">
+										<li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+											<AreaIcon area={h.area} />
+											<div className="min-w-28 flex-1">
+												<p className="flex flex-wrap items-center gap-2 font-medium wrap-anywhere">
 													{h.name}
 													{h.kind === "avoid" && (
 														<Badge variant="outline" className="font-normal">
@@ -149,14 +143,14 @@ export function Today({ params }: { params: URLSearchParams }) {
 					</Card>
 
 					<div className="grid gap-4 md:gap-5">
-						<MealsToday date={day.date} future={day.date > day.today} />
+						<MealsToday key={day.date} date={day.date} future={day.date > day.today} />
 						<Card>
 							<CardHeader>
 								<CardTitle className="flex items-center gap-2">
 									<CalendarDays className="size-4 text-primary" aria-hidden="true" /> {day.is_today ? "Today's plan" : "Plan"}
 								</CardTitle>
 								<CardDescription>
-									<a className="underline-offset-4 hover:underline" href={href("/calendar", { date: day.date, view: "day" })}>
+									<a className="font-medium text-primary underline-offset-4 hover:underline" href={href("/calendar", { date: day.date, view: "day" })}>
 										Open in calendar
 									</a>
 								</CardDescription>
@@ -165,11 +159,11 @@ export function Today({ params }: { params: URLSearchParams }) {
 								{day.events.length === 0 ? (
 									<p className="text-sm text-muted-foreground">Nothing on the calendar. Ask the chat to plan something.</p>
 								) : (
-									<ul className="space-y-2">
+									<ul className="divide-y">
 										{day.events.map((e) => (
-											<li key={`${e.event_id}|${e.occurrence_date}`} className="flex gap-3 text-sm">
+											<li key={`${e.event_id}|${e.occurrence_date}`} className="flex gap-3 py-2.5 text-sm">
 												<span className="w-24 shrink-0 text-muted-foreground tabular-nums">{eventTime(e, day.timezone)}</span>
-												<span className="min-w-0">
+												<span className="min-w-0 border-l-2 border-primary/60 pl-3">
 													<span className="font-medium">{e.title}</span>
 													{e.location && <span className="block truncate text-xs text-muted-foreground">{e.location}</span>}
 												</span>
@@ -202,7 +196,7 @@ export function Today({ params }: { params: URLSearchParams }) {
 												</div>
 												<p className="text-xs text-muted-foreground">
 													{g.progress.current !== null && g.target_value !== null ? `${Math.round(g.progress.current * 10) / 10} of ${g.target_value}${g.unit ? (g.unit === "%" ? "%" : ` ${g.unit}`) : ""}` : "No progress logged"}
-													{g.progress.days_left !== null && ` · ${g.progress.days_left} days left`}
+													{g.progress.days_left !== null && ` · ${timeLeft(g.progress.days_left)}`}
 												</p>
 											</li>
 										))}
@@ -215,17 +209,5 @@ export function Today({ params }: { params: URLSearchParams }) {
 			)}
 			<HabitForm open={adding} onOpenChange={setAdding} habit={null} onSaved={load} />
 		</div>
-	);
-}
-
-const PACE_LABEL = { ahead: "Ahead", on_track: "On track", behind: "Behind", achieved: "Achieved" } as const;
-
-export function PaceBadge({ pace }: { pace: keyof typeof PACE_LABEL | null }) {
-	if (!pace) return null;
-	const cls = pace === "behind" ? "border-destructive/40 text-destructive" : pace === "achieved" || pace === "ahead" ? "border-emerald-600/40 text-emerald-700 dark:text-emerald-300" : "";
-	return (
-		<Badge variant="outline" className={cls}>
-			{PACE_LABEL[pace]}
-		</Badge>
 	);
 }

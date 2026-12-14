@@ -28,11 +28,11 @@ export const inputClass =
 
 export const labelClass = "text-sm font-medium";
 
-export const segmentedClass = "relative isolate inline-flex rounded-lg bg-muted p-0.5 text-sm";
+export const segmentedClass = "relative isolate inline-flex max-w-full rounded-xl border bg-muted/80 p-1 text-sm";
 export const segmentedItemClass =
-	"rounded-md px-3 py-1 font-medium text-muted-foreground outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:text-foreground";
+	"rounded-lg px-2 py-1 text-[13px] font-medium text-muted-foreground sm:px-3 sm:text-sm hover:text-foreground outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:text-foreground";
 export const segmentedIndicatorClass =
-	"absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-md bg-background shadow-sm transition-all duration-200 not-data-visible:hidden data-[activation-direction=none]:transition-none";
+	"absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-lg bg-card shadow-sm transition-all duration-200 not-data-visible:hidden data-[activation-direction=none]:transition-none";
 
 export const dialogBackdropClass = "fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0";
 export const dialogContentClass =

@@ -87,7 +87,7 @@ export function Meals({ params }: { params: URLSearchParams }) {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title="Meals" description="Your week of meals, the grocery list for it, and your recipes. Plan and change meals by talking to the assistant." className="animate-none">
+			<PageHeader title="Meals" description="Plan your week, check the pantry and build your grocery list." className="animate-none">
 				<SegmentedControl aria-label="Meals view" value={tab} onValueChange={(v) => v && go({ tab: v as string })} className={segmentedClass}>
 					<SegmentedControlIndicator className={segmentedIndicatorClass} />
 					<SegmentedControlItem value="plan" className={segmentedItemClass}>

@@ -3,27 +3,29 @@
 // and meals to log, then money, goals and the last four weeks' consistency.
 // Each section loads on its own, so one slow or failing module doesn't hold up
 // the rest; each links on to its module's own page.
-import { AlertTriangle, ArrowRight, BellRing, CalendarDays, Flame, MessageSquare, PiggyBank, Repeat, Salad, Target, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellRing, CalendarDays, Flame, ArrowUpRight, Sparkles, PiggyBank, Repeat, Salad, Target, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { BudgetOverview, Dashboard as MoneyData, RecurringOverview } from "@life-optimizer/shared/api";
 import type { DayOverviewResponse, GoalWithProgress, HabitDaySummary, HabitWithStats } from "@life-optimizer/shared/life";
 import type { DayStatus, WeeklyReview } from "@life-optimizer/shared/meals";
-import { getBudgets, getDashboard, getHabitDays, getMealReview, getRecurring, getToday, listGoals } from "@/api";
+import { getBudgets, getDashboard, getHabitDays, getLifeSettings, getMealReview, getRecurring, getToday, listGoals } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CategoryDot } from "@/components/category-badge";
 import { AnimatedNumber } from "@/components/motion";
-import { PageHeader } from "@/components/page-header";
+import { Reminders, type Reminder } from "@/components/reminders";
+import { Schedule } from "@/components/life/schedule";
+import { AreaIcon } from "@/components/life/area-icon";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
 import { MealsToday } from "@/components/meals/meals-today";
-import { addDays, weekStart } from "@/lib/dates";
-import { optimistic, saveHabitChange } from "@/lib/habits";
+import { addDays, longDate, timeLeft, weekStart } from "@/lib/dates";
+import { optimistic, saveHabitChange, scheduleText } from "@/lib/habits";
 import { cn } from "@/lib/utils";
 import { money, monthLabel } from "@/format";
 import { href } from "@/router";
-import { eventTime, longDate, PaceBadge } from "@/pages/Today";
+import { PaceBadge } from "@/components/life/pace-badge";
 
 /** Load once on mount (and on `reload`); errors are kept, not thrown. */
 function useLoad<T>(fn: (() => Promise<T>) | null, deps: unknown[]) {
@@ -53,6 +55,7 @@ function greeting() {
 
 export function Home() {
 	const day = useLoad(() => getToday(), []);
+	const settings = useLoad(getLifeSettings, []);
 	const fin = useLoad(() => getDashboard(null), []);
 	const budgets = useLoad(getBudgets, []);
 	const subs = useLoad(getRecurring, []);
@@ -62,6 +65,7 @@ export function Home() {
 	const habitDays = useLoad(today && from ? () => getHabitDays(from, today) : null, [today]);
 	const review = useLoad(today ? () => getMealReview(weekStart(today)) : null, [today]);
 	const [meals, setMeals] = useState<DayStatus | null>(null);
+	const [mealError, setMealError] = useState(false);
 
 	const changeHabit = async (h: HabitWithStats, c: HabitChange) => {
 		const d = day.data;
@@ -74,32 +78,38 @@ export function Home() {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title={greeting()} description={day.data ? longDate(day.data.today) : " "} className="animate-none">
-				<Button variant="outline" asChild>
-					<a href={href("/chat")}>
-						<MessageSquare /> Ask chat
-					</a>
-				</Button>
-				<Button variant="outline" asChild>
-					<a href={href("/today")}>
-						<CalendarDays /> Plan the day
-					</a>
-				</Button>
-			</PageHeader>
+			<section className="welcome px-5 py-6 sm:px-8 sm:py-7 lg:px-9">
+				<p className="flex min-h-5 items-center gap-2 text-[13px] font-medium opacity-85">
+					<CalendarDays className="size-4" aria-hidden />
+					{today && <time dateTime={today}>{longDate(today)}</time>}
+				</p>
+				<h1 className="mt-2 mb-5">{greeting()}</h1>
+				<div className="flex flex-wrap gap-2.5">
+					<Button asChild>
+						<a href={href("/today")}>Plan my day <ArrowRight /></a>
+					</Button>
+					<Button variant="outline" className="border-black/10 bg-white/70 text-[#143e35] hover:bg-white hover:text-[#143e35] dark:border-white/15 dark:text-white" asChild>
+						<a href={href("/chat")}><Sparkles /> Ask AI</a>
+					</Button>
+				</div>
+			</section>
 
-			<Pulse day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} goals={goals.data?.goals ?? null} />
+			<Pulse failed={{ habits: !!day.error, meals: !!day.error || mealError, money: !!fin.error, goals: !!goals.error }} day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} goals={goals.data?.goals ?? null} />
 
 			<Attention day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} subs={subs.data} goals={goals.data?.goals ?? null} />
 
-			<div className="grid items-start gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
-				<TodayCard day={day.data} error={day.error} onChange={(h, c) => void changeHabit(h, c)} />
-				{day.data ? <MealsToday date={day.data.today} future={false} onDay={setMeals} /> : <Skeleton className="h-72" />}
-			</div>
-
-			<div className="grid items-start gap-4 md:gap-5 lg:grid-cols-3">
-				<MoneyCard fin={fin.data} error={fin.error} budgets={budgets.data} subs={subs.data} />
+			<div className="grid gap-4 md:gap-5 lg:grid-cols-2">
+				{day.error ? <ErrorCard title="Today" error={day.error} /> : day.data ? (
+					<>
+						<Schedule key={today} day={day.data} weekStartsOn={settings.data?.week_start} />
+						<DailyHabits day={day.data} onChange={(h, c) => void changeHabit(h, c)} />
+					</>
+				) : <><Skeleton className="h-80" /><Skeleton className="h-80" /></>}
+				{day.data && <MealsToday date={day.data.today} future={false} onDay={setMeals} onError={setMealError} showReminders={false} />}
 				<GoalsCard goals={goals.data?.goals ?? null} error={goals.error} />
-				<ConsistencyCard days={habitDays.data} from={from} today={today} review={review.data} />
+				<MoneyCard fin={fin.data} error={fin.error} budgets={budgets.data} subs={subs.data} />
+				{day.data && (habitDays.error ? <ErrorCard title="Consistency" error={habitDays.error} /> :
+					<ConsistencyCard days={habitDays.data} from={from} today={today} review={review.data} />)}
 			</div>
 		</div>
 	);
@@ -113,33 +123,34 @@ function Ring({ value, color, children }: { value: number | null; color: string;
 	const c = 2 * Math.PI * r;
 	const v = value === null ? 0 : Math.max(0, Math.min(1, value));
 	return (
-		<span className="relative inline-flex size-12 shrink-0 items-center justify-center">
+		<span aria-hidden style={{ color }} className="relative inline-flex size-9 @min-[185px]/tile:size-13 shrink-0 items-center justify-center transition-transform duration-300 group-hover/tile:scale-110">
 			<svg viewBox="0 0 52 52" className="absolute inset-0 -rotate-90" aria-hidden>
-				<circle cx="26" cy="26" r={r} fill="none" stroke="currentColor" strokeWidth="5" className="text-muted" />
-				<circle cx="26" cy="26" r={r} fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} className="transition-[stroke-dashoffset] duration-700 ease-out" />
+				<circle cx="26" cy="26" r={r} fill="none" stroke="currentColor" strokeWidth="4" opacity=".18" />
+				<circle cx="26" cy="26" r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v)} className="transition-[stroke-dashoffset] duration-700 ease-out" />
 			</svg>
-			<span className="relative text-muted-foreground [&_svg]:size-4">{children}</span>
+			<span className="relative [&_svg]:size-4 @min-[185px]/tile:[&_svg]:size-5">{children}</span>
 		</span>
 	);
 }
 
-function PulseTile({ to, label, icon: Icon, ring, color, value, note, index, loading }: { to: string; label: string; icon: React.ComponentType<{ className?: string }>; ring: number | null; color: string; value: React.ReactNode; note: React.ReactNode; index: number; loading?: boolean }) {
+function PulseTile({ to, label, icon: Icon, ring, color, value, note, index, loading, failed }: { failed: boolean;  to: string; label: string; icon: React.ComponentType<{ className?: string }>; ring: number | null; color: string; value: React.ReactNode; note: React.ReactNode; index: number; loading?: boolean }) {
 	return (
 		<a
 			href={to}
 			data-slot="card"
-			className="card-lift animate-rise group/tile flex items-center gap-3.5 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+			className="card-lift animate-rise group/tile @container/tile min-w-0 rounded-xl bg-card p-3 text-card-foreground sm:p-3.5 xl:p-5"
 			style={{ "--i": index } as React.CSSProperties}
 		>
-			<Ring value={ring} color={color}>
-				<Icon />
-			</Ring>
-			<div className="min-w-0 flex-1">
-				<p className="truncate text-sm font-medium text-muted-foreground">{label}</p>
-				{loading ? <Skeleton className="my-1 h-7 w-20" /> : <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>}
-				<p className="line-clamp-2 text-xs text-pretty text-muted-foreground">{loading ? " " : note}</p>
+			<div className="flex items-center justify-between gap-2">
+				<div className="min-w-0">
+					<p className="text-xs font-medium text-muted-foreground @min-[150px]/tile:text-[13px]">{label}</p>
+					{failed ? <p className="mt-1 text-sm">Unavailable</p> : loading ? <Skeleton className="my-1 h-7 w-20" /> : <div className="mt-1 text-[clamp(1.15rem,12cqw,1.85rem)] leading-tight font-semibold tracking-[-0.04em] tabular-nums wrap-anywhere">{value}</div>}
+				</div>
+				<span className="hidden @min-[135px]/tile:inline-flex">
+					<Ring value={ring} color={color}><Icon /></Ring>
+				</span>
 			</div>
-			<ArrowRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/tile:opacity-100" aria-hidden />
+			<p className="mt-2 min-h-4 text-xs text-pretty wrap-anywhere text-muted-foreground">{failed ? "Open for details" : loading ? " " : note}</p>
 		</a>
 	);
 }
@@ -149,7 +160,7 @@ function budgetMonth(fin: MoneyData | null, budgets: BudgetOverview | null) {
 	return budgets.months.find((m) => m.month === fin.period) ?? null;
 }
 
-function Pulse({ day, meals, fin, budgets, goals }: { day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; goals: GoalWithProgress[] | null }) {
+function Pulse({ day, meals, fin, budgets, goals, failed }: { failed: Record<"habits" | "meals" | "money" | "goals", boolean>; day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; goals: GoalWithProgress[] | null }) {
 	const due = day?.habits.filter((h) => h.stats.due_today) ?? [];
 	const done = due.filter((h) => h.stats.today === "done").length;
 	const best = day?.habits.reduce<HabitWithStats | null>((b, h) => (!b || h.stats.current_streak > b.stats.current_streak ? h : b), null);
@@ -161,45 +172,48 @@ function Pulse({ day, meals, fin, budgets, goals }: { day: DayOverviewResponse |
 	const onTrack = goals?.filter((g) => g.progress.pace !== "behind").length ?? 0;
 
 	return (
-		<div className="grid gap-4 sm:grid-cols-2 md:gap-5 xl:grid-cols-4">
+		<div className="grid grid-cols-2 gap-3 xl:gap-5 lg:grid-cols-4">
 			<PulseTile
 				index={0}
+				failed={failed.habits}
 				to={href("/habits")}
 				label="Habits today"
 				icon={Flame}
-				color="var(--chart-1)"
+				color="#e68136"
 				loading={!day}
 				ring={due.length ? done / due.length : null}
 				value={
 					<>
 						{done}
-						<span className="text-base font-normal text-muted-foreground">/{due.length}</span>
+						<span className="text-base font-normal tracking-normal text-muted-foreground"> / {due.length}</span>
 					</>
 				}
-				note={best && best.stats.current_streak > 0 ? `Longest streak: ${best.name}, ${best.stats.current_streak} ${best.stats.streak_unit}s` : due.length ? "Tick them off below" : "No habits due today"}
+				note={best && best.stats.current_streak > 0 ? `Longest streak: ${best.name}, ${best.stats.current_streak} ${best.stats.streak_unit}${best.stats.current_streak === 1 ? "" : "s"}` : due.length ? done === due.length ? "All habits complete" : `${due.length - done} remaining today` : "No habits due today"}
 			/>
 			<PulseTile
 				index={1}
+				failed={failed.meals}
 				to={href("/meals")}
-				label="Eaten today"
+				label="Calories today"
 				icon={Salad}
-				color="var(--positive)"
+				color="#229577"
 				loading={!meals}
 				ring={meals?.target ? meals.eaten.kcal / meals.target.kcal : null}
 				value={
 					<>
 						{Math.round(meals?.eaten.kcal ?? 0).toLocaleString()}
-						<span className="text-base font-normal text-muted-foreground"> kcal</span>
+						<span className="text-base font-normal tracking-normal text-muted-foreground"> kcal</span>
 					</>
 				}
-				note={meals?.target ? `of ${meals.target.kcal.toLocaleString()} · ${Math.round(meals.eaten.protein_g)}/${meals.target.protein_g} g protein` : "No calorie target set"}
+				note={meals?.target ? `${meals.target.kcal.toLocaleString()} kcal target` : "No calorie target set"}
 			/>
 			<PulseTile
 				index={2}
+				failed={failed.money}
 				to={href("/money")}
 				label={fin && fin.period !== "all" ? `Spent in ${monthLabel(fin.period, "short").split(" ")[0]}` : "Spent"}
 				icon={Wallet}
-				color={budget !== null && spent > budget ? "var(--negative)" : "var(--chart-3, var(--primary))"}
+				color={budget !== null && spent > budget ? "var(--negative)" : "#447ddd"}
 				loading={!fin}
 				ring={budget ? spent / budget : fin?.previous?.spent ? spent / fin.previous.spent : null}
 				value={<AnimatedNumber value={spent} format={(n) => money(n, fin?.currency, { compact: n >= 10000 })} />}
@@ -207,7 +221,7 @@ function Pulse({ day, meals, fin, budgets, goals }: { day: DayOverviewResponse |
 					!fin?.months.length
 						? "Upload a statement to start"
 						: budget !== null
-							? `${spent > budget ? "Over" : "Left"}: ${money(Math.abs(budget - spent), fin.currency)} of ${money(budget, fin.currency)} budget`
+							? `${money(Math.abs(budget - spent), fin.currency)} ${spent > budget ? "over budget" : "left in budget"}`
 							: fin.previous
 								? `${money(fin.previous.spent, fin.currency)} the month before`
 								: `Net ${money(fin.kpis.net, fin.currency)}`
@@ -215,19 +229,20 @@ function Pulse({ day, meals, fin, budgets, goals }: { day: DayOverviewResponse |
 			/>
 			<PulseTile
 				index={3}
+				failed={failed.goals}
 				to={href("/goals")}
-				label="Goals"
+				label="Goals on track"
 				icon={Target}
-				color="var(--chart-4, var(--primary))"
+				color="#9065cf"
 				loading={!goals}
 				ring={goals?.length ? onTrack / goals.length : null}
 				value={
 					<>
 						{onTrack}
-						<span className="text-base font-normal text-muted-foreground">/{goals?.length ?? 0}</span>
+						<span className="text-base font-normal tracking-normal text-muted-foreground"> / {goals?.length ?? 0}</span>
 					</>
 				}
-				note={!goals?.length ? "No active goals" : goals.length - onTrack ? `On track · ${goals.length - onTrack} behind pace` : "All on track"}
+				note={!goals?.length ? "No active goals" : goals.length - onTrack ? `${goals.length - onTrack} behind pace` : "All on track"}
 			/>
 		</div>
 	);
@@ -235,24 +250,16 @@ function Pulse({ day, meals, fin, budgets, goals }: { day: DayOverviewResponse |
 
 // --- Needs attention ----------------------------------------------------------
 
-interface Nudge {
-	key: string;
-	icon: React.ComponentType<{ className?: string }>;
-	text: string;
-	to: string;
-	tone: "warning" | "negative" | "brand";
-}
-
 function Attention({ day, meals, fin, budgets, subs, goals }: { day: DayOverviewResponse | null; meals: DayStatus | null; fin: MoneyData | null; budgets: BudgetOverview | null; subs: RecurringOverview | null; goals: GoalWithProgress[] | null }) {
 	const nudges = useMemo(() => {
-		const out: Nudge[] = [];
+		const out: Reminder[] = [];
 		for (const b of meals?.brief ?? []) if (!b.startsWith("Meals today")) out.push({ key: `meal:${b}`, icon: BellRing, text: b, to: href("/meals"), tone: "brand" });
 		// A streak of 3+ that breaks today unless the habit gets done.
 		const late = new Date().getHours() >= 17;
 		for (const h of day?.habits ?? [])
 			if (late && h.kind === "build" && h.stats.due_today && h.stats.today === "open" && h.stats.current_streak >= 3)
 				out.push({ key: `habit:${h.id}`, icon: Flame, text: `Keep your ${h.stats.current_streak}-${h.stats.streak_unit} streak: ${h.name}`, to: href("/today"), tone: "warning" });
-		for (const g of goals ?? []) if (g.progress.pace === "behind") out.push({ key: `goal:${g.id}`, icon: Target, text: `${g.title} is behind pace${g.progress.days_left !== null ? `, ${g.progress.days_left} days left` : ""}`, to: href("/goals", { goal: g.id }), tone: "warning" });
+		for (const g of goals ?? []) if (g.progress.pace === "behind") out.push({ key: `goal:${g.id}`, icon: Target, text: `${g.title} is behind pace${g.progress.days_left !== null ? `, ${timeLeft(g.progress.days_left)}` : ""}`, to: href("/goals", { goal: g.id }), tone: "warning" });
 		const bm = budgetMonth(fin, budgets);
 		for (const l of bm?.categories ?? []) if (l.over) out.push({ key: `budget:${l.category}`, icon: PiggyBank, text: `${l.category} is ${money(-l.diff, budgets?.currency)} over budget`, to: href("/budgets"), tone: "negative" });
 		if (fin?.flagged.count) out.push({ key: "flagged", icon: AlertTriangle, text: `${fin.flagged.count} unusual ${fin.flagged.count === 1 ? "charge" : "charges"} to check`, to: href("/transactions", { month: fin.period === "all" ? null : fin.period, flagged: "1" }), tone: "warning" });
@@ -260,103 +267,51 @@ function Attention({ day, meals, fin, budgets, subs, goals }: { day: DayOverview
 		return out;
 	}, [day, meals, fin, budgets, subs, goals]);
 
-	if (!nudges.length) return null;
-	const TONE = { warning: "text-warning", negative: "text-negative", brand: "text-primary" };
-	return (
-		<Card size="sm" className="gap-2">
-			<CardHeader>
-				<CardTitle className="text-sm">Needs your attention</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<ul className="grid gap-x-6 gap-y-1 md:grid-cols-2">
-					{nudges.slice(0, 8).map((n) => (
-						<li key={n.key}>
-							<a href={n.to} className="flex items-start gap-2 rounded-md px-1.5 py-1 text-sm transition-colors hover:bg-accent/70">
-								<n.icon className={cn("mt-0.5 size-4 shrink-0", TONE[n.tone])} />
-								<span className="min-w-0">{n.text}</span>
-							</a>
-						</li>
-					))}
-				</ul>
-			</CardContent>
-		</Card>
-	);
+	return <Reminders items={nudges} />;
 }
 
-// --- Today: plan + habits ---------------------------------------------------
+function habitDetail(h: HabitWithStats) {
+	if (h.stats.today === "skipped") return "Excused";
+	if (h.stats.today === "missed") return h.kind === "avoid" ? "Slipped" : "Missed";
+	if (h.target_count > 1) return `${h.stats.today_count} of ${h.target_count} ${h.unit ?? ""}`;
+	return h.stats.current_streak > 0 ? <StreakBadge habit={h} /> : scheduleText(h);
+}
 
-function TodayCard({ day, error, onChange }: { day: DayOverviewResponse | null; error: string | null; onChange: (h: HabitWithStats, c: HabitChange) => void }) {
-	const [now] = useState(() => Date.now());
-	if (error) return <ErrorCard title="Today" error={error} />;
-	if (!day) return <Skeleton className="h-72" />;
+function DailyHabits({ day, onChange }: { day: DayOverviewResponse; onChange: (h: HabitWithStats, c: HabitChange) => void }) {
 	const due = day.habits.filter((h) => h.stats.due_today);
+	const done = due.filter((h) => h.stats.today === "done").length;
 	return (
-		<Card>
+		<Card className="gap-3">
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<CalendarDays className="size-4 text-primary" aria-hidden /> Today
+				<CardTitle className="flex flex-wrap items-center gap-2">
+					<Flame className="size-5 text-orange-500" aria-hidden /> Daily habits
+					{due.length > 0 && <span aria-live="polite" className="rounded-full bg-muted px-2 py-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {due.length} done</span>}
 				</CardTitle>
-				<CardDescription>
-					{day.events.length ? `${day.events.length} ${day.events.length === 1 ? "event" : "events"}` : "Nothing on the calendar"} · {due.length ? `${due.filter((h) => h.stats.today === "done").length} of ${due.length} habits done` : "no habits due"}
-				</CardDescription>
-				<CardAction>
-					<Button variant="ghost" size="sm" asChild>
-						<a href={href("/calendar", { date: day.today, view: "day" })}>
-							Calendar <ArrowRight />
-						</a>
-					</Button>
-				</CardAction>
+				<CardAction><a className="home-link" href={href("/habits")}>All habits <ArrowUpRight /></a></CardAction>
 			</CardHeader>
-			<CardContent className="grid gap-5 md:grid-cols-[2fr_3fr]">
-				<section aria-label="Schedule">
-					<h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Schedule</h3>
-					{day.events.length === 0 ? (
-						<p className="text-sm text-muted-foreground">A free day. Ask the chat to block time for what matters.</p>
-					) : (
-						<ol className="relative space-y-2.5 border-l pl-4">
-							{day.events.map((e) => {
-								const past = !e.all_day && Date.parse(e.end) < now;
-								const live = !e.all_day && Date.parse(e.start) <= now && !past;
-								return (
-									<li key={`${e.event_id}|${e.occurrence_date}`} className={cn("relative text-sm", past && "opacity-55")}>
-										<span className={cn("absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card", live ? "bg-primary ring-4 ring-primary/20" : "bg-muted-foreground/40")} style={e.color && !live ? { background: e.color } : undefined} aria-hidden />
-										<p className="text-xs text-muted-foreground tabular-nums">
-											{eventTime(e, day.timezone)}
-											{live && <span className="ml-1.5 font-medium text-primary">now</span>}
-										</p>
-										<p className="font-medium">{e.title}</p>
-										{e.location && <p className="truncate text-xs text-muted-foreground">{e.location}</p>}
-									</li>
-								);
-							})}
-						</ol>
-					)}
-				</section>
-				<section aria-label="Habits">
-					<h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Habits</h3>
-					{due.length === 0 ? (
-						<p className="text-sm text-muted-foreground">
-							Nothing due.{" "}
-							<a className="font-medium text-primary underline-offset-4 hover:underline" href={href("/habits")}>
-								Add a habit
-							</a>
-						</p>
-					) : (
-						<ul className="divide-y">
-							{due.map((h) => (
-								<li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 first:pt-0 last:pb-0">
-									<div className="min-w-[8rem] flex-1">
-										<p className="text-sm font-medium">{h.name}</p>
+			<CardContent>
+				{due.length === 0 ? (
+					<p className="py-6 text-center text-sm text-muted-foreground">
+						No habits due today. <a className="home-link" href={href("/habits")}>Add a habit <ArrowUpRight /></a>
+					</p>
+				) : (
+					<ul className="divide-y divide-border/70">
+						{due.map((h) => (
+							<li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 last:pb-0">
+								<div className="flex min-w-28 flex-1 items-center gap-3">
+									<AreaIcon area={h.area} />
+									<div className="min-w-0">
+										<p className="font-medium wrap-anywhere">{h.name}</p>
 										<div className="text-xs text-muted-foreground">
-											<StreakBadge habit={h} />
+											{habitDetail(h)}
 										</div>
 									</div>
-									<HabitCheck habit={h} state={h.stats.today} count={h.stats.today_count} onChange={(c) => onChange(h, c)} />
-								</li>
-							))}
-						</ul>
-					)}
-				</section>
+								</div>
+								<HabitCheck habit={h} state={h.stats.today} count={h.stats.today_count} onChange={(c) => onChange(h, c)} />
+							</li>
+						))}
+					</ul>
+				)}
 			</CardContent>
 		</Card>
 	);
@@ -397,7 +352,7 @@ function MoneyCard({ fin, error, budgets, subs }: { fin: MoneyData | null; error
 				) : (
 					<>
 						<div>
-							<div className="flex h-24 items-end gap-2" role="img" aria-label={`Spending and income, last ${months.length} months`}>
+							<div className="flex h-24 items-end gap-2" role="group" aria-label={`Spending and income, last ${months.length} months`}>
 								{months.map((m) => (
 									<a key={m.month} href={href("/money", { period: m.month })} className="group/bar flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${monthLabel(m.month)}: spent ${money(m.spent, c)}, income ${money(m.income, c)}`}>
 										<span className="flex w-full flex-1 items-end justify-center gap-0.5">
@@ -459,7 +414,7 @@ function GoalsCard({ goals, error }: { goals: GoalWithProgress[] | null; error: 
 				<CardTitle className="flex items-center gap-2">
 					<Target className="size-4 text-primary" aria-hidden /> Goals
 				</CardTitle>
-				<CardDescription>{goals.length ? `${goals.length} active, the ones needing help first` : "Nothing you're working towards yet"}</CardDescription>
+				<CardDescription>{goals.length ? `${goals.length} active · Behind pace first` : "Nothing you're working towards yet"}</CardDescription>
 				<CardAction>
 					<Button variant="ghost" size="sm" asChild>
 						<a href={href("/goals")}>
@@ -488,11 +443,11 @@ function GoalsCard({ goals, error }: { goals: GoalWithProgress[] | null; error: 
 											<PaceBadge pace={g.progress.pace} />
 										</span>
 										<span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
-											<span className={cn("block h-full rounded-full", g.progress.pace === "behind" ? "bg-warning" : "bg-primary")} style={{ width: `${Math.max(2, Math.min(1, f ?? 0) * 100)}%` }} />
+											<span className={cn("animate-grow-x block h-full rounded-full", g.progress.pace === "behind" ? "bg-amber-500" : "bg-primary")} style={{ width: `${Math.max(0, Math.min(1, f ?? 0) * 100)}%` }} />
 										</span>
 										<span className="mt-1 block text-xs text-muted-foreground">
 											{f !== null ? `${Math.round(f * 100)}%` : "No progress yet"}
-											{g.progress.days_left !== null && ` · ${g.progress.days_left} days left`}
+											{g.progress.days_left !== null && ` · ${timeLeft(g.progress.days_left)}`}
 										</span>
 									</a>
 								</li>
@@ -538,7 +493,7 @@ function ConsistencyCard({ days, from, today, review }: { days: HabitDaySummary[
 								<span
 									key={d}
 									title={future ? d : x?.due ? `${d}: ${x.done} of ${x.due}` : `${d}: nothing due`}
-									className={cn("aspect-square rounded-[5px]", future ? "border border-dashed border-border" : r === null ? "bg-muted/60" : "bg-primary", d === today && "ring-2 ring-ring/60 ring-offset-1 ring-offset-card")}
+									className={cn("h-8 rounded-[6px]", future ? "border border-dashed border-border" : r === null ? "bg-muted/60" : "bg-primary", d === today && "ring-2 ring-ring/60 ring-offset-1 ring-offset-card")}
 									style={r !== null && !future ? { opacity: 0.18 + r * 0.82 } : undefined}
 								/>
 							);

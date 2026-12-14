@@ -2,7 +2,7 @@
 // (Cloudflare Agents SDK); useAgentChat streams answers over a WebSocket and
 // loads the saved messages when a conversation is reopened.
 import { isReasoningUIPart, isTextUIPart, isToolUIPart, type UIMessage } from "ai";
-import { ArrowDown, ArrowLeft, ArrowUp, Brain, CalendarClock, Check, ChevronRight, Copy, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, ReceiptText, RefreshCw, RotateCcw, ShieldAlert, Sparkles, Square, Trash2, Utensils } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Brain, CalendarClock, Check, ChevronRight, Copy, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, ReceiptText, RefreshCw, RotateCcw, Target, Sparkles, Square, Trash2, Utensils } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -24,9 +24,9 @@ import type { Conversation } from "@life-optimizer/shared/api";
 
 const SUGGESTIONS = [
 	{ icon: ReceiptText, text: "How much did I spend last month, and on what?" },
-	{ icon: CalendarClock, text: "Which subscriptions went up in price?" },
-	{ icon: Utensils, text: "Compare my restaurant spending in the last two months." },
-	{ icon: ShieldAlert, text: "Were there any unusual charges recently?" },
+	{ icon: CalendarClock, text: "What’s on my calendar this week?" },
+	{ icon: Utensils, text: "What can I make with what’s in my pantry?" },
+	{ icon: Target, text: "Which goals need my attention?" },
 ];
 
 export function Chat({ params }: { params: URLSearchParams }) {
@@ -50,7 +50,7 @@ export function Chat({ params }: { params: URLSearchParams }) {
 	}, [id, showList, question]);
 
 	return (
-		<div className="-m-4 grid h-[calc(100svh-3.5rem)] md:-m-6 md:grid-cols-[260px_1fr]">
+		<div className="-m-4 grid h-[calc(100svh-3.5rem)] min-w-0 md:-m-6 md:h-[calc(100svh-4rem)] md:grid-cols-[min(32%,260px)_minmax(0,1fr)] xl:-mx-8 xl:-my-7">
 			<aside className={cn("flex min-h-0 flex-col border-r border-border/60 bg-sidebar/50", id && !showList && "hidden md:flex")}>
 				<div className="p-3">
 					<Button className="w-full justify-start shadow-sm shadow-primary/20" onClick={newChat}>
@@ -242,16 +242,16 @@ function ChatThread({ id, onTurnEnd, input, setInput, question }: { id: string; 
 				<div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
 					{messages.length === 0 && (
 						<div className="space-y-5 pt-6 text-center md:pt-14">
-							<span className="brand-gradient animate-float mx-auto flex size-14 items-center justify-center rounded-2xl text-white shadow-xl shadow-primary/30">
+							<span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
 								<Sparkles className="size-7" />
 							</span>
 							<div className="animate-rise space-y-1.5">
-								<h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
-									Ask about <span className="text-brand-gradient">your money</span>
+								<h2 className="display-title text-primary">
+									How can I help today?
 								</h2>
-								<p className="mx-auto max-w-md text-sm text-pretty text-muted-foreground">Answers come from your uploaded statements. The assistant can read your data but not change it.</p>
+								<p className="mx-auto max-w-md text-sm text-pretty text-muted-foreground">Ask about your finances, schedule, meals or goals.</p>
 							</div>
-							<div className="grid gap-2.5 text-left sm:grid-cols-2">
+							<div className="grid gap-3 pt-3 text-left sm:grid-cols-2">
 								{SUGGESTIONS.map((s, i) => (
 									<button
 										key={s.text}
@@ -317,7 +317,7 @@ function ChatThread({ id, onTurnEnd, input, setInput, question }: { id: string; 
 			>
 				<div
 					data-slot="card"
-					className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl bg-card p-2 ring-1 ring-foreground/10 transition-shadow duration-300 focus-within:ring-2 focus-within:ring-primary/50"
+					className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl bg-card p-3 ring-1 ring-foreground/10 transition-shadow duration-300 focus-within:ring-2 focus-within:ring-primary/50"
 				>
 					<Textarea
 						value={input}
@@ -328,7 +328,7 @@ function ChatThread({ id, onTurnEnd, input, setInput, question }: { id: string; 
 								send(input);
 							}
 						}}
-						placeholder="Ask about your spending, subscriptions, budgets…"
+						placeholder="Ask a question or plan your day…"
 						aria-label="Message"
 						rows={1}
 						className="max-h-40 min-h-9 resize-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 dark:bg-transparent"

@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/page-header";
 import { CalendarSources } from "@/components/life/calendar-sources";
 import { EventEditor } from "@/components/life/event-editor";
 import { Button, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
-import { addDays, addMonths, monthStart, shortDate, toWall, weekStart } from "@/lib/dates";
+import { addDays, addMonths, eventTime, monthStart, shortDate, toWall, weekStart } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { href, navigate } from "@/router";
 
@@ -29,7 +29,6 @@ function daysOf(o: Occurrence, tz: string): string[] {
 	return out;
 }
 
-const timeOf = (o: Occurrence, tz: string) => (o.all_day ? "All day" : `${toWall(o.start, tz).slice(11)}–${toWall(o.end, tz).slice(11)}`);
 const keyOf = (o: Occurrence) => `${o.event_id}|${o.occurrence_date}`;
 
 function HabitRing({ s, size = 18 }: { s: HabitDaySummary | undefined; size?: number }) {
@@ -58,7 +57,7 @@ function EventChip({ o, tz, onOpen, compact }: { o: Occurrence; tz: string; onOp
 				compact ? "px-1 py-0.5" : "border px-2 py-1.5",
 				o.all_day && "bg-primary/10",
 			)}
-			aria-label={`${o.title}, ${timeOf(o, tz)}`}
+			aria-label={`${o.title}, ${eventTime(o, tz)}`}
 		>
 			<span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: o.color ?? (o.read_only ? "var(--chart-2)" : "var(--primary)") }} />
 			{!o.all_day && <span className="shrink-0 text-muted-foreground tabular-nums">{toWall(o.start, tz).slice(11)}</span>}
@@ -129,7 +128,7 @@ export function Calendar({ params }: { params: URLSearchParams }) {
 
 	return (
 		<div className="stagger space-y-4 md:space-y-5">
-			<PageHeader title={title} description="Your plans, repeating events and imported Google calendars. The ring on each day shows the habits done." className="animate-none">
+			<PageHeader title={title} description="Daily rings show your habit progress." className="animate-none">
 				<SegmentedControl aria-label="Calendar view" value={view} onValueChange={(v) => v && go({ view: v as View })} className={segmentedClass}>
 					<SegmentedControlIndicator className={segmentedIndicatorClass} />
 					{VIEWS.map((v) => (
@@ -161,8 +160,8 @@ export function Calendar({ params }: { params: URLSearchParams }) {
 				<Skeleton className="h-[32rem]" />
 			) : view === "month" ? (
 				<div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[1fr_20rem]">
-					<Card className="py-3">
-						<CardContent className="px-2 md:px-3">
+					<Card className="py-0">
+						<CardContent className="px-0">
 							<MonthGrid
 								value={date}
 								onValueChange={(v) => typeof v === "string" && go({ date: v })}
@@ -175,17 +174,17 @@ export function Calendar({ params }: { params: URLSearchParams }) {
 							>
 								<CalendarHeading className="sr-only" />
 								<CalendarGrid className="w-full table-fixed border-collapse">
-									<CalendarWeekdays>{(i) => <CalendarWeekday index={i} className="pb-2 text-xs font-medium text-muted-foreground" />}</CalendarWeekdays>
+									<CalendarWeekdays>{(i) => <CalendarWeekday index={i} className="bg-muted/75 py-3 text-xs font-semibold text-muted-foreground" />}</CalendarWeekdays>
 									<CalendarWeeks>
 										{(cell) => (
 											<CalendarDay
 												value={cell.date}
-												className="group cursor-pointer p-0.5 align-top outline-none data-outside:opacity-45"
+												className="group cursor-pointer border-t border-l border-border/80 align-top outline-none first:border-l-0 data-outside:bg-muted/40"
 											>
 												{(state) => {
 													const list = byDay.get(state.date) ?? [];
 													return (
-														<span className="flex h-16 w-full flex-col items-stretch gap-0.5 overflow-hidden rounded-lg border border-transparent p-1 text-left transition-colors group-hover:bg-muted/60 group-focus-visible:ring-3 group-focus-visible:ring-ring/50 group-data-selected:border-primary/50 group-data-selected:bg-primary/5 md:h-24">
+														<span className="flex h-16 w-full flex-col items-stretch gap-0.5 overflow-hidden p-1 text-left transition-colors group-data-outside:text-muted-foreground group-hover:bg-muted group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-inset group-data-selected:bg-primary/10 md:h-[6.5rem] md:p-2">
 															<span className="flex items-center justify-between">
 																<span className="flex size-6 items-center justify-center rounded-full text-xs tabular-nums group-data-today:bg-primary group-data-today:font-semibold group-data-today:text-primary-foreground">{state.label}</span>
 																<HabitRing s={habitDays.get(state.date)} size={16} />
@@ -220,7 +219,7 @@ export function Calendar({ params }: { params: URLSearchParams }) {
 					<DayAgenda date={date} today={today} tz={tz} list={byDay.get(date) ?? []} habits={habitDays.get(date)} onOpen={open} onAdd={add} />
 				</div>
 			) : view === "week" ? (
-				<div className="grid gap-2 md:grid-cols-7">
+				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
 					{Array.from({ length: 7 }, (_, i) => addDays(range.from, i)).map((d) => (
 						<Card key={d} className={cn("gap-2 py-3", d === today && "border-primary/50")}>
 							<CardHeader className="px-3">
@@ -292,7 +291,7 @@ function DayAgenda({
 						{list.map((o) => (
 							<li key={keyOf(o)}>
 								<button type="button" onClick={() => onOpen(o)} className="flex w-full gap-3 rounded-lg border p-3 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50">
-									<span className="w-24 shrink-0 text-sm text-muted-foreground tabular-nums">{timeOf(o, tz)}</span>
+									<span className="w-24 shrink-0 text-sm text-muted-foreground tabular-nums">{eventTime(o, tz)}</span>
 									<span className="min-w-0 flex-1">
 										<span className="flex items-center gap-1.5 font-medium">
 											{o.title}

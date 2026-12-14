@@ -19,3 +19,11 @@ export async function saveHabitChange(h: HabitWithStats, date: string, c: HabitC
 		return false;
 	}
 }
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function scheduleText(h: HabitWithStats): string {
+	if (h.schedule === "per_week") return `${h.per_week}× a week`;
+	if (h.schedule === "weekdays") return DAYS.filter((_, i) => ((h.weekdays ?? 127) >> i) & 1).join(", ");
+	return "Every day";
+}
