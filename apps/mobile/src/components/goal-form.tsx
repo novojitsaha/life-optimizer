@@ -1,6 +1,6 @@
 // Add or edit a goal: a plain intention, a number you check in, its habits'
 // completion rate, or a money measure computed from transactions.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { CATEGORIES } from "@shared/categories";
 import { AREAS, type FinanceRule, type Goal, type GoalInput, type GoalMetric } from "@shared/life";
@@ -8,6 +8,7 @@ import { createGoal, updateGoal } from "@/lib/api";
 import { showError, success } from "@/lib/notify";
 import { Field, Picker, SelectRow, Sheet, Txt, VStack } from "@/ui";
 import { DateField, NumberField } from "./fields";
+import { useOnChange } from "@/lib/use-on-change";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
 
@@ -90,9 +91,9 @@ type PickKey = keyof typeof OPTIONS;
 export function GoalForm({ open, onClose, goal, today, onSaved }: { open: boolean; onClose: () => void; goal: Goal | null; today: string; onSaved: () => void }) {
 	const [d, setD] = useState<Draft>(() => draftOf(goal, today));
 	const [picking, setPicking] = useState<PickKey | null>(null);
-	useEffect(() => {
+	useOnChange([open, goal, today], () => {
 		if (open) setD(draftOf(goal, today));
-	}, [open, goal, today]);
+	});
 	const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 	const label = (k: PickKey) => (OPTIONS[k] as readonly { value: string; label: string }[]).find((o) => o.value === d[k as keyof Draft])?.label;
 
@@ -139,7 +140,7 @@ export function GoalForm({ open, onClose, goal, today, onSaved }: { open: boolea
 		<Sheet visible={open} title={goal ? "Edit goal" : "New goal"} onClose={onClose} action={{ title: goal ? "Save" : "Add", onPress: save }}>
 			<VStack gap={14}>
 				<Txt variant="small" muted>
-					Give it a number and a date if you can, so the app can tell you whether you're on pace.
+					Give it a number and a date if you can, so the app can tell you whether you’re on pace.
 				</Txt>
 				<Field label="Goal" value={d.title} onChangeText={(v) => set("title", v)} placeholder="Run a half marathon" autoFocus={!goal} />
 				<Field label="Why it matters" value={d.why} onChangeText={(v) => set("why", v)} placeholder="Optional" />

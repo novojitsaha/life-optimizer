@@ -1,13 +1,14 @@
 // A sheet that asks for one line of text (rename, split off).
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Field, Sheet, Txt } from "@/ui";
 import { showError } from "@/lib/notify";
+import { useOnChange } from "@/lib/use-on-change";
 
 export function NameSheet({ visible, title, description, initial, onClose, onSave, placeholder }: { visible: boolean; title: string; description?: string; initial: string; onClose: () => void; onSave: (value: string) => Promise<void>; placeholder?: string }) {
 	const [value, setValue] = useState(initial);
-	useEffect(() => {
+	useOnChange([visible, initial], () => {
 		if (visible) setValue(initial);
-	}, [visible, initial]);
+	});
 	return (
 		<Sheet
 			visible={visible}

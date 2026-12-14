@@ -8,6 +8,7 @@ import { addDays, daysBetween, shortDate, toWall } from "@/lib/dates";
 import { confirm, showError, success } from "@/lib/notify";
 import { Button, Card, Field, Picker, Segmented, SelectRow, Sheet, SwitchRow, Txt, VStack } from "@/ui";
 import { DateField } from "./fields";
+import { useOnChange } from "@/lib/use-on-change";
 
 const REPEATS = [
 	{ value: "", label: "Does not repeat" },
@@ -52,13 +53,16 @@ export function EventEditor({ open, onClose, occurrence, defaultDate, today, tz,
 	const [scope, setScope] = useState<EditScope>("this");
 	const [picking, setPicking] = useState(false);
 
-	useEffect(() => {
+	useOnChange([open, occurrence, defaultDate, tz], () => {
 		if (!open) return;
 		setScope("this");
 		setEvent(null);
 		const fresh = draftFrom(occurrence, defaultDate, tz, null);
 		setD(fresh);
 		setInitial(fresh);
+	});
+	useEffect(() => {
+		if (!open) return;
 		if (occurrence && !occurrence.read_only) {
 			getEvent(occurrence.event_id).then((e) => {
 				setEvent(e);

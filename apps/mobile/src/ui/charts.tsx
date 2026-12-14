@@ -58,12 +58,11 @@ export function Donut({ parts, size = 180, thickness = 26, center, sub }: { part
 	const total = parts.reduce((s, p) => s + Math.max(0, p.value), 0) || 1;
 	const r = (size - thickness) / 2;
 	const cx = size / 2;
-	let angle = -Math.PI / 2;
-	const arcs = parts.map((p) => {
-		const sweep = (Math.max(0, p.value) / total) * Math.PI * 2;
-		const start = angle;
-		angle += sweep;
-		const end = angle - 0.012;
+	const sweeps = parts.map((p) => (Math.max(0, p.value) / total) * Math.PI * 2);
+	const arcs = parts.map((p, i) => {
+		const sweep = sweeps[i];
+		const start = -Math.PI / 2 + sweeps.slice(0, i).reduce((a, b) => a + b, 0);
+		const end = start + sweep - 0.012;
 		const large = end - start > Math.PI ? 1 : 0;
 		const d = `M ${cx + r * Math.cos(start)} ${cx + r * Math.sin(start)} A ${r} ${r} 0 ${large} 1 ${cx + r * Math.cos(end)} ${cx + r * Math.sin(end)}`;
 		return { d, color: p.color, full: sweep >= Math.PI * 2 - 0.001 };

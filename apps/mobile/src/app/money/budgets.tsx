@@ -1,7 +1,7 @@
 // Budgets: a monthly budget per category and overall, compared with a month
 // (or all time), plus a month-by-month look back.
 import { Stack, router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { CATEGORIES, isSpendingCategory } from "@shared/categories";
 import { getBudgets, getDashboard, setBudget } from "@/lib/api";
@@ -13,6 +13,7 @@ import { HeaderButton } from "@/components/nav";
 import { Badge, Card, Divider, Dot, HStack, Loaded, Picker, ProgressBar, Screen, Txt, VStack, useColors } from "@/ui";
 import { Donut } from "@/ui/charts";
 import { categoryColor } from "@/ui/theme";
+import { useOnChange } from "@/lib/use-on-change";
 
 function StatusBadge({ over, diff, currency }: { over: boolean; diff: number; currency: string }) {
 	return over ? <Badge tone="negative">Over by {money(-diff, currency)}</Badge> : <Badge tone="positive">{money(diff, currency)} left</Badge>;
@@ -21,7 +22,7 @@ function StatusBadge({ over, diff, currency }: { over: boolean; diff: number; cu
 function BudgetInput({ value, onSave }: { value: number | null; onSave: (v: string) => void }) {
 	const c = useColors();
 	const [text, setText] = useState(value === null ? "" : String(value));
-	useEffect(() => setText(value === null ? "" : String(value)), [value]);
+	useOnChange([value], () => setText(value === null ? "" : String(value)));
 	return (
 		<TextInput
 			keyboardType="decimal-pad"

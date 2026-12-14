@@ -189,7 +189,7 @@ function AiSummary({ month }: { month: string }) {
 				</Txt>
 				{r.generating && <Badge tone="primary">{r.digest ? "Updating" : "Writing"}</Badge>}
 			</HStack>
-			{r.digest ? <Markdown size={14}>{r.digest.summary}</Markdown> : <Txt muted>Writing this month's summary…</Txt>}
+			{r.digest ? <Markdown size={14}>{r.digest.summary}</Markdown> : <Txt muted>Writing this month’s summary…</Txt>}
 			{r.digest && (
 				<HStack wrap gap={6}>
 					{[`What drove my spending in ${m}?`, `Were there unusual charges in ${m}?`, `How does ${m} compare to the month before?`].map((q) => (

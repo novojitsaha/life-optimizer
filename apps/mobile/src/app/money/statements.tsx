@@ -39,11 +39,12 @@ export default function StatementsScreen() {
 	const load = useLoad(() => listStatements(), []);
 	const [uploading, setUploading] = useState<string[]>([]);
 	const busy = load.data?.some((s) => s.status === "uploaded" || s.status === "processing") ?? false;
+	const { reload } = load;
 	useEffect(() => {
 		if (!busy) return;
-		const t = setInterval(() => void load.reload(), 2500);
+		const t = setInterval(() => void reload(), 2500);
 		return () => clearInterval(t);
-	}, [busy, load.reload]);
+	}, [busy, reload]);
 	const toReview = load.data?.filter((s) => s.status === "review") ?? [];
 	const sorted = [...(load.data ?? [])].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
 
@@ -79,7 +80,7 @@ export default function StatementsScreen() {
 					<Icon ios="doc.badge.plus" android="upload_file" size={28} color={c.primary} />
 					<Txt variant="label">Choose PDF statements</Txt>
 					<Txt variant="caption" muted style={{ textAlign: "center" }}>
-						PDF only, up to 10 MB each. Statements with a text layer (all bank downloads) work best; scanned PDFs are OCR'd on the web app.
+						PDF only, up to 10 MB each. Statements with a text layer (all bank downloads) work best; scanned PDFs are OCR’d on the web app.
 					</Txt>
 				</Card>
 				{uploading.map((n) => (

@@ -1,12 +1,13 @@
 // Server address, the Cloudflare Access service token, and the life settings
 // (time zone, first day of the week).
 import { Stack } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { getLifeSettings, updateLifeSettings } from "@/lib/api";
 import { DEFAULT_BASE_URL, saveConfig, useConfig } from "@/lib/config";
 import { attempt, showError, success } from "@/lib/notify";
 import { useLoad } from "@/lib/use-load";
 import { Button, Card, Field, Segmented, Screen, Txt, VStack } from "@/ui";
+import { useOnChange } from "@/lib/use-on-change";
 
 export default function SettingsScreen() {
 	const { config } = useConfig();
@@ -16,7 +17,7 @@ export default function SettingsScreen() {
 	const [status, setStatus] = useState<string | null>(null);
 	const life = useLoad(() => getLifeSettings(), [config]);
 	const [tz, setTz] = useState("");
-	useEffect(() => setTz(life.data?.timezone ?? ""), [life.data]);
+	useOnChange([life.data], () => setTz(life.data?.timezone ?? ""));
 
 	const save = async () => {
 		await saveConfig({ baseUrl, clientId: clientId.trim(), clientSecret: clientSecret.trim() });
@@ -38,7 +39,7 @@ export default function SettingsScreen() {
 					<Txt variant="heading">Server</Txt>
 					<Txt variant="small" muted>
 						The app talks to the same Worker as the web app. It sits behind Cloudflare Access, so the phone sends an Access service token: create one under Zero Trust → Access → Service credentials, and add a Service Auth policy for it to
-						the app's Access application.
+						the app’s Access application.
 					</Txt>
 					<Field label="Server address" value={baseUrl} onChangeText={setBaseUrl} placeholder={DEFAULT_BASE_URL} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
 					<Field label="Client ID" value={clientId} onChangeText={setClientId} placeholder="….access" autoCapitalize="none" autoCorrect={false} />

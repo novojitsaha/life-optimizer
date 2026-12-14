@@ -198,4 +198,5 @@ export async function uploadReceipt(file: PickedFile): Promise<Receipt> {
 	return request<Receipt>("/api/receipts", { method: "POST", body: form });
 }
 export const listRecipes = (params: { q?: string; meal_type?: string } = {}) => request<Recipe[]>(`/api/recipes?${qs(params)}`);
+export const getRecipe = (id: string) => request<Recipe>(`/api/recipes/${id}`);
 export const updateRecipe = (id: string, body: { rating?: number | null; archived?: boolean; notes?: string | null }) => send<Recipe>("PATCH", `/api/recipes/${id}`, body);

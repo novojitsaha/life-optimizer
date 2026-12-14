@@ -9,6 +9,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { useEffect, useMemo, useState } from "react";
 import { apiUrl } from "./api";
 import { authHeaders } from "./config";
+import { useOnChange } from "./use-on-change";
 
 export async function loadMessages(id: string): Promise<UIMessage[]> {
 	try {
@@ -23,9 +24,9 @@ export async function loadMessages(id: string): Promise<UIMessage[]> {
 
 export function useInitialMessages(id: string) {
 	const [messages, setMessages] = useState<UIMessage[] | null>(null);
+	useOnChange([id], () => setMessages(null));
 	useEffect(() => {
 		let cancelled = false;
-		setMessages(null);
 		void loadMessages(id).then((m) => !cancelled && setMessages(m));
 		return () => {
 			cancelled = true;

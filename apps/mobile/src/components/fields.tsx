@@ -1,9 +1,10 @@
 // Form fields that need a picker: dates (month grid in a sheet) and numbers.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { shortDate } from "@/lib/dates";
 import { Button, Card, Field, SelectRow, Sheet } from "@/ui";
 import { MonthGrid } from "./month-grid";
+import { useOnChange } from "@/lib/use-on-change";
 
 export function DateField({ label, value, onChange, today, optional }: { label: string; value: string; onChange: (v: string) => void; today: string; optional?: boolean }) {
 	const [open, setOpen] = useState(false);
@@ -42,9 +43,7 @@ export function DateField({ label, value, onChange, today, optional }: { label: 
 /** A decimal number field; null when empty. */
 export function NumberField({ label, value, onChange, placeholder }: { label: string; value: number | null; onChange: (v: number | null) => void; placeholder?: string }) {
 	const [text, setText] = useState(value === null ? "" : String(value));
-	useEffect(() => {
-		setText((t) => (Number(t.replace(",", ".")) === value ? t : value === null ? "" : String(value)));
-	}, [value]);
+	useOnChange([value], () => setText((t) => (Number(t.replace(",", ".")) === value ? t : value === null ? "" : String(value))));
 	return (
 		<View style={{ flex: 1 }}>
 			<Field

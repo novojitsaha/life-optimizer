@@ -8,6 +8,7 @@ import { addDays } from "@/lib/dates";
 import { showError, tick } from "@/lib/notify";
 import { Card, Dot, HStack, Sheet, Txt, useColors } from "@/ui";
 import { MonthGrid } from "./month-grid";
+import { useOnChange } from "@/lib/use-on-change";
 
 export function HabitHistory({ habit, today, onClose, onChanged }: { habit: HabitWithStats | null; today: string; onClose: () => void; onChanged: () => void }) {
 	const c = useColors();
@@ -17,10 +18,8 @@ export function HabitHistory({ habit, today, onClose, onChanged }: { habit: Habi
 		if (!habit) return;
 		getHabitLogs(habit.id, addDays(today, -400), today).then((l) => setLogs(new Map(l.map((x) => [x.date, x]))), showError);
 	}, [habit, today]);
-	useEffect(() => {
-		setMonth(today);
-		load();
-	}, [load, today]);
+	useOnChange([today], () => setMonth(today));
+	useEffect(load, [load]);
 	if (!habit) return null;
 	const avoid = habit.kind === "avoid";
 

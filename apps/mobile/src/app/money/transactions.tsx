@@ -11,6 +11,7 @@ import { TransactionItem } from "@/components/money";
 import { useTransactionActions } from "@/components/transaction-actions";
 import { Card, Divider, ErrorBox, Field, HStack, Icon, ListRow, Loading, Picker, Sheet, Txt, useColors } from "@/ui";
 import { categoryColor } from "@/ui/theme";
+import { useOnChange } from "@/lib/use-on-change";
 
 type Filters = { q: string; month: string; category: string; merchant: string; recurring: string; flagged: string };
 
@@ -38,10 +39,10 @@ export default function TransactionsScreen() {
 	const [f, setF] = useState<Filters>({ q: "", month: "", category: "", merchant: "", recurring: "", flagged: "" });
 	const [search, setSearch] = useState("");
 	const [picking, setPicking] = useState<"month" | "category" | "merchant" | null>(null);
-	useEffect(() => {
+	useOnChange([params.month, params.category, params.merchant, params.recurring, params.flagged, params.q], () => {
 		setF((x) => ({ ...x, month: params.month ?? "", category: params.category ?? "", merchant: params.merchant ?? "", recurring: params.recurring ?? "", flagged: params.flagged ?? "", q: params.q ?? "" }));
 		setSearch(params.q ?? "");
-	}, [params.month, params.category, params.merchant, params.recurring, params.flagged, params.q]);
+	});
 	useEffect(() => {
 		if (search === f.q) return;
 		const t = setTimeout(() => setF((x) => ({ ...x, q: search })), 300);

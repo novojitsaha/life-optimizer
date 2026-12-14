@@ -19,24 +19,35 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []): Load<T> 
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const seq = useRef(0);
-	// eslint-disable-next-line react-hooks/exhaustive-deps
+	// The caller lists fn's inputs in deps, like useEffect.
+	// eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo
 	const run = useCallback(fn, deps);
 
-	const reload = useCallback(async () => {
+	// Fetches without touching state before the first await, so the mount
+	// effect below doesn't set state synchronously.
+	const fetchData = useCallback(() => {
 		const id = ++seq.current;
-		setLoading(true);
-		try {
-			const result = await run();
-			if (id === seq.current) {
-				setDataState(result);
-				setError(null);
-			}
-		} catch (e) {
-			if (id === seq.current) setError(e as Error);
-		} finally {
-			if (id === seq.current) setLoading(false);
-		}
+		return Promise.resolve()
+			.then(run)
+			.then(
+				(result) => {
+					if (id !== seq.current) return;
+					setDataState(result);
+					setError(null);
+					setLoading(false);
+				},
+				(e: Error) => {
+					if (id !== seq.current) return;
+					setError(e);
+					setLoading(false);
+				},
+			);
 	}, [run]);
+
+	const reload = useCallback(async () => {
+		setLoading(true);
+		await fetchData();
+	}, [fetchData]);
 
 	const refresh = useCallback(async () => {
 		setRefreshing(true);
@@ -45,8 +56,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []): Load<T> 
 	}, [reload]);
 
 	useEffect(() => {
-		void reload();
-	}, [reload]);
+		void fetchData();
+	}, [fetchData]);
 
 	const setData = useCallback((next: T | ((prev: T | undefined) => T)) => {
 		setDataState((prev) => (typeof next === "function" ? (next as (p: T | undefined) => T)(prev) : next));

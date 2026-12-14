@@ -41,7 +41,7 @@ export default function GoalsScreen() {
 			<Stack.Screen options={{ title: "Goals", headerRight: () => <HeaderButton ios="plus" android="add" label="Add goal" onPress={() => setEditing("new")} /> }} />
 			<Screen onRefresh={load.refresh} refreshing={load.refreshing}>
 				<Txt variant="small" muted>
-					What you're working toward. Measured goals show whether you're ahead or behind a straight line from start to target date.
+					What you’re working toward. Measured goals show whether you’re ahead or behind a straight line from start to target date.
 				</Txt>
 				<Segmented
 					value={filter}

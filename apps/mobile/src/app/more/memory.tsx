@@ -38,7 +38,7 @@ export default function MemoryScreen() {
 			<Stack.Screen options={{ title: "Memory", headerRight: () => <HeaderButton ios="plus" android="add" label="Add note" onPress={() => setEditing({ id: null, kind: "goal", text: "" })} /> }} />
 			<Screen onRefresh={load.refresh} refreshing={load.refreshing}>
 				<Txt variant="small" muted>
-					The chat saves short notes from your conversations a few minutes after they go quiet, so new chats don't start from zero. Edit or delete anything that's wrong.
+					The chat saves short notes from your conversations a few minutes after they go quiet, so new chats don’t start from zero. Edit or delete anything that’s wrong.
 				</Txt>
 				<Loaded load={load}>
 					{(notes) =>

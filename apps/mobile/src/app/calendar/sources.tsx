@@ -2,12 +2,11 @@
 // show read-only and refresh every 30 minutes.
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Switch, View } from "react-native";
 import { addCalendar, deleteCalendar, listCalendars, syncCalendar, updateCalendar } from "@/lib/api";
 import { attempt, confirm, success } from "@/lib/notify";
 import { useLoad } from "@/lib/use-load";
 import { Button, Card, Divider, Dot, Field, HStack, Icon, Loaded, Screen, Txt, VStack, useColors } from "@/ui";
-import { Switch } from "react-native";
 
 const ago = (iso: string | null) => {
 	if (!iso) return "never";
@@ -26,7 +25,7 @@ export default function CalendarSourcesScreen() {
 			<Stack.Screen options={{ title: "Imported calendars", headerLargeTitle: false }} />
 			<Screen onRefresh={load.refresh} refreshing={load.refreshing}>
 				<Txt variant="small" muted>
-					In Google Calendar, open Settings, choose the calendar, and copy "Secret address in iCal format". Its events show here read-only and refresh every 30 minutes.
+					In Google Calendar, open Settings, choose the calendar, and copy “Secret address in iCal format”. Its events show here read-only and refresh every 30 minutes.
 				</Txt>
 				<Loaded load={load}>
 					{(sources) =>

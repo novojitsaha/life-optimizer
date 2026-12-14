@@ -59,7 +59,7 @@ export default function HabitsScreen() {
 			<Stack.Screen options={{ title: "Habits", headerRight: () => <HeaderButton ios="plus" android="add" label="Add habit" onPress={() => setEditing("new")} /> }} />
 			<Screen onRefresh={load.refresh} refreshing={load.refreshing}>
 				<Txt variant="small" muted>
-					Build good habits and keep away from vices. A streak counts the due days in a row; an unticked day breaks it once it's over.
+					Build good habits and keep away from vices. A streak counts the due days in a row; an unticked day breaks it once it’s over.
 				</Txt>
 				<Card>
 					<SwitchRow label="Show archived" value={showArchived} onChange={setShowArchived} />

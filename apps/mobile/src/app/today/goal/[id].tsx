@@ -75,7 +75,7 @@ export default function GoalScreen() {
 										<PaceBadge pace={g.progress.pace} />
 										{g.progress.expected !== null && (
 											<Txt variant="small" muted style={{ flex: 1 }}>
-												On a straight line you'd be at {fmtGoal(g, g.progress.expected)} today.
+												On a straight line you’d be at {fmtGoal(g, g.progress.expected)} today.
 											</Txt>
 										)}
 									</HStack>

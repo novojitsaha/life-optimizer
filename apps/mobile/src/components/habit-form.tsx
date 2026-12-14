@@ -5,6 +5,7 @@ import type { Habit, HabitInput } from "@shared/life";
 import { createHabit, listGoals, updateHabit } from "@/lib/api";
 import { showError, success } from "@/lib/notify";
 import { Field, Picker, Segmented, SelectRow, Sheet, Stepper, Txt, VStack, useColors } from "@/ui";
+import { useOnChange } from "@/lib/use-on-change";
 
 const DAYS = [
 	{ bit: 1, label: "Mon" },
@@ -30,9 +31,11 @@ export function HabitForm({ open, onClose, habit, onSaved }: { open: boolean; on
 	const [d, setD] = useState<Draft>(blank);
 	const [goals, setGoals] = useState<{ value: string; label: string }[]>([]);
 	const [picking, setPicking] = useState<"schedule" | "goal" | null>(null);
+	useOnChange([open, habit], () => {
+		if (open) setD(habit ? fromHabit(habit) : blank);
+	});
 	useEffect(() => {
 		if (!open) return;
-		setD(habit ? fromHabit(habit) : blank);
 		listGoals("active").then((r) => setGoals(r.goals.map((g) => ({ value: g.id, label: g.title }))), () => setGoals([]));
 	}, [open, habit]);
 	const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));

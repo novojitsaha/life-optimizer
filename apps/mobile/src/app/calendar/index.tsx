@@ -2,7 +2,7 @@
 // repeating events and imported Google calendars, with a ring on each day for
 // the habits done.
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { HabitDaySummary, Occurrence } from "@shared/life";
 import { getHabitDays, getLifeSettings, listEvents } from "@/lib/api";
@@ -13,6 +13,7 @@ import { MonthGrid } from "@/components/month-grid";
 import { HeaderButton } from "@/components/nav";
 import { Button, Card, Dot, HStack, Icon, Loaded, Screen, Segmented, Txt, VStack, useColors } from "@/ui";
 import { Ring } from "@/ui/charts";
+import { useOnChange } from "@/lib/use-on-change";
 
 type ViewMode = "month" | "week" | "day";
 
@@ -32,10 +33,11 @@ export default function CalendarScreen() {
 	const [view, setView] = useState<ViewMode>("month");
 	const [date, setDate] = useState<string | null>(null);
 	const [editing, setEditing] = useState<{ occurrence: Occurrence | null; date: string } | null>(null);
-	useEffect(() => {
+	const syncParams = () => {
 		if (params.date) setDate(params.date);
 		if (params.view === "day" || params.view === "week" || params.view === "month") setView(params.view);
-	}, [params.date, params.view]);
+	};
+	useOnChange([params.date, params.view], syncParams);
 	const today = settings.data?.today ?? null;
 	const startsOn = settings.data?.week_start ?? "monday";
 	const current = date ?? today;

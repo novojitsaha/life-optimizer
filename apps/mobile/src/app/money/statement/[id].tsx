@@ -156,7 +156,7 @@ function Review({ id }: { id: string }) {
 						return (
 							<VStack>
 								<Txt variant="small" muted>
-									Check the category of each transaction before it's saved. Nothing from this statement is in your data until you confirm.
+									Check the category of each transaction before it’s saved. Nothing from this statement is in your data until you confirm.
 								</Txt>
 								<Card style={{ gap: 4 }}>
 									<Txt variant="label">{r.filename}</Txt>

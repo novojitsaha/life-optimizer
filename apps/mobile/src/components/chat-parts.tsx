@@ -61,7 +61,6 @@ export const TOOL_LABELS: Record<string, string> = {
 };
 const ACTIONS = new Set(["create_event", "update_event", "delete_event", "log_habit", "update_meal_profile", "log_weight", "set_nutrition_targets", "add_ingredient", "save_recipe", "rate_recipe", "propose_meal_plan", "set_meal_slot", "confirm_meal_plan", "link_product", "schedule_cook_sessions", "record_batch", "log_meal", "create_nutrition_goal", "update_pantry"]);
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- tool results are JSON from the worker */
 type Out = any;
 
 function describeInput(input: unknown): string | null {
