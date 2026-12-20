@@ -35,3 +35,7 @@ export function usd(n: number | null | undefined): string {
 	const digits = Math.abs(n) < 0.01 ? 4 : Math.abs(n) < 1 ? 3 : 2;
 	return `$${n.toFixed(digits)}`;
 }
+
+/** "2026-12" → "December" (or "Dec"), without the year. */
+export const monthName = (month: string, style: "long" | "short" = "long") =>
+	new Date(`${month}-01T00:00:00Z`).toLocaleDateString(undefined, { month: style, timeZone: "UTC" });
