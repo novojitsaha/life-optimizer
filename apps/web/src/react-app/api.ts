@@ -31,6 +31,7 @@ import type {
 	HabitWithStats,
 	Occurrence,
 } from "@life-optimizer/shared/life";
+import type { MonthGoalInput, MonthGoalPatch, YearMonthsResponse } from "@life-optimizer/shared/months";
 import type { Batch, CookSession, DayStatus, PantryStatus, Receipt, WeeklyReview, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "@life-optimizer/shared/meals";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -127,6 +128,12 @@ export const listGoals = (status = "all") => request<{ today: string; goals: Goa
 export const createGoal = (body: Partial<GoalInput>) => send<{ id: string }>("POST", "/api/goals", body);
 export const updateGoal = (id: string, body: Partial<GoalInput>) => send<unknown>("PATCH", `/api/goals/${id}`, body);
 export const deleteGoal = (id: string) => send<unknown>("DELETE", `/api/goals/${id}`);
+// Monthly goals and the year recap
+export const listMonths = (year: number) => request<YearMonthsResponse>(`/api/months?${qs({ year: String(year) })}`);
+export const createMonthGoal = (body: MonthGoalInput) => send<{ id: string }>("POST", "/api/months/goals", body);
+export const updateMonthGoal = (id: string, body: MonthGoalPatch) => send<unknown>("PATCH", `/api/months/goals/${id}`, body);
+export const deleteMonthGoal = (id: string) => send<unknown>("DELETE", `/api/months/goals/${id}`);
+export const saveHighlight = (month: string, highlight: string) => send<unknown>("PUT", `/api/months/${month}/highlight`, { highlight });
 export const listCheckins = (id: string) => request<GoalCheckin[]>(`/api/goals/${id}/checkins`);
 export const addCheckin = (id: string, body: { date?: string; value?: number | null; note?: string | null }) => send<{ id: number }>("POST", `/api/goals/${id}/checkins`, body);
 export const deleteCheckin = (id: string, checkinId: number) => send<unknown>("DELETE", `/api/goals/${id}/checkins/${checkinId}`);
