@@ -22,11 +22,15 @@ months.get("/", async (c) => {
 	const today = await localToday(c.env.DB);
 	const year = Number(c.req.query("year") ?? today.slice(0, 4));
 	if (!Number.isInteger(year) || year < 2000 || year > 2100) return c.json({ error: "year must be a four-digit year" }, 400);
-	const [goals, highlights] = await c.env.DB.batch([
+	const [goals, highlights, steps] = await c.env.DB.batch([
 		c.env.DB.prepare("SELECT id, month, title, area, done_at, note, sort_order FROM month_goals WHERE month LIKE ? ORDER BY month, sort_order, created_at").bind(`${year}-%`),
 		c.env.DB.prepare("SELECT month, highlight FROM month_highlights WHERE month LIKE ?").bind(`${year}-%`),
+		c.env.DB.prepare(
+			"SELECT w.month_goal_id AS id, COUNT(*) AS total, COUNT(w.done_at) AS done FROM week_goals w JOIN month_goals m ON m.id = w.month_goal_id WHERE m.month LIKE ? GROUP BY w.month_goal_id",
+		).bind(`${year}-%`),
 	]);
-	const g = goals.results as unknown as MonthGoal[];
+	const s = new Map((steps.results as { id: string; total: number; done: number }[]).map((r) => [r.id, { done: r.done, total: r.total }]));
+	const g = (goals.results as unknown as MonthGoal[]).map((x) => ({ ...x, steps: s.get(x.id) }));
 	const h = new Map((highlights.results as { month: string; highlight: string }[]).map((r) => [r.month, r.highlight]));
 	const res: YearMonthsResponse = { today, year, months: monthsOf(year).map((month) => ({ month, goals: g.filter((x) => x.month === month), highlight: h.get(month) ?? null })) };
 	return c.json(res);

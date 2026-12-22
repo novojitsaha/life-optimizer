@@ -1,4 +1,4 @@
-import { Brain, CalendarRange, CalendarCheck, CalendarDays, Goal, House, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Utensils } from "lucide-react";
+import { Brain, CalendarCheck2, CalendarRange, CalendarCheck, CalendarDays, Goal, House, ListChecks, CalendarClock, Cpu, FileText, MessageSquare, LayoutDashboard, PiggyBank, ReceiptText, Utensils } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -24,6 +24,7 @@ export const NAV: { path: string; title: string; label?: string; icon: typeof Ho
 	{ path: "/calendar", title: "Calendar", icon: CalendarDays },
 	{ path: "/habits", title: "Habits", icon: ListChecks },
 	{ path: "/goals", title: "Goals", icon: Goal },
+	{ path: "/weeks", title: "Weekly goals", icon: CalendarCheck2 },
 	{ path: "/months", title: "Monthly goals", icon: CalendarRange },
 	{ path: "/meals", title: "Meals", icon: Utensils },
 	{ path: "/money", title: "Money", label: "Overview", icon: LayoutDashboard },
@@ -36,7 +37,7 @@ export const NAV: { path: string; title: string; label?: string; icon: typeof Ho
 
 const sections = [
 	{ title: "Workspace", paths: ["/", "/chat", "/memory"] },
-	{ title: "Daily life", paths: ["/today", "/calendar", "/habits", "/goals", "/months", "/meals"] },
+	{ title: "Daily life", paths: ["/today", "/calendar", "/habits", "/goals", "/weeks", "/months", "/meals"] },
 	{ title: "Finance", paths: ["/money", "/transactions", "/subscriptions", "/budgets", "/statements"] },
 ];
 

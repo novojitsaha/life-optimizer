@@ -26,6 +26,7 @@ const Habits = lazy(() => import("@/pages/Habits").then((page) => ({ default: pa
 const Calendar = lazy(() => import("@/pages/Calendar").then((page) => ({ default: page.Calendar })));
 const Goals = lazy(() => import("@/pages/Goals").then((page) => ({ default: page.Goals })));
 const Months = lazy(() => import("@/pages/Months").then((page) => ({ default: page.Months })));
+const Weeks = lazy(() => import("@/pages/Weeks").then((page) => ({ default: page.Weeks })));
 const Meals = lazy(() => import("@/pages/Meals").then((page) => ({ default: page.Meals })));
 const Cook = lazy(() => import("@/pages/Cook").then((page) => ({ default: page.Cook })));
 
@@ -58,6 +59,8 @@ function Page({ path, params }: Route) {
 			return <Goals params={params} />;
 		case "/months":
 			return <Months params={params} />;
+		case "/weeks":
+			return <Weeks params={params} />;
 		case "/meals/cook":
 			return <Cook params={params} />;
 		case "/meals":

@@ -13,6 +13,7 @@ import { digest } from "./routes/digest";
 import { life } from "./routes/life";
 import { meals } from "./routes/meals";
 import { months } from "./routes/months";
+import { weeks } from "./routes/weeks";
 import { syncAll } from "./lib/life/ics";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -23,7 +24,7 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 // merchant, recurring, budget or flag changes) bumps data_version, which
 // invalidates cached tool results. Chat, memory, digest and life routes
 // (calendar, habits, goals: their tools are never cached) don't.
-const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|months|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items|products|meal-logs|cook-sessions|batches|pantry|receipts)\b/;
+const NOT_DATA = /^\/api\/(conversations|memories|digest|usage|today|settings|events|habits|goals|calendars|months|weeks|ai-actions|meals|ingredients|recipes|meal-plans|grocery-lists|grocery-items|products|meal-logs|cook-sessions|batches|pantry|receipts)\b/;
 app.use("/api/*", async (c, next) => {
 	await next();
 	if (c.req.method !== "GET" && c.res.status < 400 && !NOT_DATA.test(c.req.path)) {
@@ -37,6 +38,7 @@ app.route("/api/memories", memories);
 app.route("/api/digest", digest);
 app.route("/api", life);
 app.route("/api/months", months);
+app.route("/api/weeks", weeks);
 app.route("/api", meals);
 app.route("/api", insights);
 app.all("/mcp", (c) => handleMcp(c.req.raw, c.env, c.executionCtx as ExecutionContext));

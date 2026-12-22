@@ -15,6 +15,8 @@ export interface MonthGoal {
 	done_at: string | null;
 	note: string | null;
 	sort_order: number;
+	/** Weekly goals linked to this one; absent when there are none. */
+	steps?: { done: number; total: number };
 }
 
 export interface MonthEntry {

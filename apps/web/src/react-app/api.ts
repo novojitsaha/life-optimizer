@@ -32,6 +32,7 @@ import type {
 	Occurrence,
 } from "@life-optimizer/shared/life";
 import type { MonthGoalInput, MonthGoalPatch, YearMonthsResponse } from "@life-optimizer/shared/months";
+import type { WeekGoalInput, WeekGoalPatch, WeeksResponse } from "@life-optimizer/shared/weeks";
 import type { Batch, CookSession, DayStatus, PantryStatus, Receipt, WeeklyReview, GroceryItem, GroceryList, MealProfile, MealSlot, NutritionTarget, PlanView, Recipe } from "@life-optimizer/shared/meals";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -134,6 +135,12 @@ export const createMonthGoal = (body: MonthGoalInput) => send<{ id: string }>("P
 export const updateMonthGoal = (id: string, body: MonthGoalPatch) => send<unknown>("PATCH", `/api/months/goals/${id}`, body);
 export const deleteMonthGoal = (id: string) => send<unknown>("DELETE", `/api/months/goals/${id}`);
 export const saveHighlight = (month: string, highlight: string) => send<unknown>("PUT", `/api/months/${month}/highlight`, { highlight });
+// Weekly goals
+export const listWeeks = (week?: string | null) => request<WeeksResponse>(`/api/weeks${week ? `?${qs({ week })}` : ""}`);
+export const createWeekGoal = (body: WeekGoalInput) => send<{ id: string }>("POST", "/api/weeks/goals", body);
+export const updateWeekGoal = (id: string, body: WeekGoalPatch) => send<unknown>("PATCH", `/api/weeks/goals/${id}`, body);
+export const deleteWeekGoal = (id: string) => send<unknown>("DELETE", `/api/weeks/goals/${id}`);
+export const carryOverWeek = (week: string) => send<{ moved: number }>("POST", `/api/weeks/${week}/carry-over`);
 export const listCheckins = (id: string) => request<GoalCheckin[]>(`/api/goals/${id}/checkins`);
 export const addCheckin = (id: string, body: { date?: string; value?: number | null; note?: string | null }) => send<{ id: number }>("POST", `/api/goals/${id}/checkins`, body);
 export const deleteCheckin = (id: string, checkinId: number) => send<unknown>("DELETE", `/api/goals/${id}/checkins/${checkinId}`);
