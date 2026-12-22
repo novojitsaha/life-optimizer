@@ -13,6 +13,7 @@ Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudfl
 
 - 💸 **Finance.** Drop in bank statement PDFs and get a dashboard of spending by category, monthly trends, top merchants, subscriptions with price-rise warnings, budgets and unusual charges. bunq and Revolut are parsed exactly; other banks are read by AI. Nothing is saved until you review it.
 - 📅 **Calendar, habits and goals.** Events with repeats, imported Google calendars, habits with streaks, and goals that track their own progress from check-ins, habits or your spending.
+- ✅ **Weekly goals.** Pick a few things to finish each week and tick them off from Home. A weekly goal can be a step towards a monthly one, and what you didn't finish moves to the new week in one click.
 - 🗓️ **Monthly goals.** Set a few goals for each month, tick them off, write the month's highlight, and get a year-end recap of how many you completed, your best and perfect months, and progress by area.
 - 🥗 **Meals.** Weekly meal plans fitted to your calendar and nutrition targets, grocery lists priced at your supermarket, a pantry you stock by scanning receipts, batch-cooking sessions and a step-by-step cooking mode with timers.
 - 🤖 **Assistant.** A chat that answers with your real numbers through read-only tools, makes changes you can undo, remembers what matters, and writes a short monthly summary. The same tools are served over [MCP](https://modelcontextprotocol.io) for other AI clients.
@@ -27,6 +28,9 @@ Life Optimizer is a self-hosted personal dashboard that runs entirely on Cloudfl
 <p>
   <img src="docs/screenshots/meals.png" width="49%" alt="Meals: the week's plan, cook sessions and nutrition per day" />
   <img src="docs/screenshots/subscriptions.png" width="49%" alt="Subscriptions" />
+</p>
+<p>
+  <img src="docs/screenshots/weekly-goals.png" width="98%" alt="Weekly goals: this week's checklist, the weeks around it and the monthly goals they count towards" />
 </p>
 <p>
   <img src="docs/screenshots/monthly-goals.png" width="49%" alt="Monthly goals: a checklist and highlight for each month" />

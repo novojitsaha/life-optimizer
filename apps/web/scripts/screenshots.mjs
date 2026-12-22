@@ -31,6 +31,7 @@ const shots = [
 	{ file: "statements.png", path: "/#/statements", size: [1280, 1250] },
 	{ file: "dashboard-mobile.png", path: "/#/money?period=2026-10", size: [390, 2600] },
 	{ file: "meals.png", path: "/#/meals", size: [1280, 1300] },
+	{ file: "weekly-goals.png", path: "/#/weeks", size: [1280, 800] },
 	{ file: "monthly-goals.png", path: "/#/months?year=2026&month=2026-12", size: [1280, 1000] },
 	{ file: "year-recap.png", path: "/#/months?year=2026&view=recap", size: [1280, 1750] },
 	{ file: "today.png", path: "/#/today", size: [1280, 1000] },

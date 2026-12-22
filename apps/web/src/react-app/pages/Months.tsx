@@ -14,11 +14,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
 import { Button, labelClass, segmentedClass, segmentedIndicatorClass, segmentedItemClass } from "@/components/life/ui";
-import { MonthChecklist } from "@/components/months/month-checklist";
+import { GoalChecklist } from "@/components/goals/goal-checklist";
 import { YearRecapView } from "@/components/months/year-recap";
 import { monthName } from "@/format";
 import { cn } from "@/lib/utils";
-import { navigate } from "@/router";
+import { href, navigate } from "@/router";
 
 type View = "months" | "recap";
 
@@ -155,11 +155,20 @@ export function Months({ params }: { params: URLSearchParams }) {
 								</CardDescription>
 							</CardHeader>
 							<CardContent>
-								<MonthChecklist
+								<GoalChecklist
 									key={selected}
-									monthName={monthName(selected)}
+									period={monthName(selected)}
 									goals={entry?.goals ?? []}
-									canMoveOn
+									moveOnLabel="Move to next month"
+									placeholder="Run a 10K, read two books…"
+									emptyText={`No goals for ${monthName(selected)} yet. Add two or three things you want to get done.`}
+									detail={(g) =>
+										g.steps && (
+											<a href={href("/weeks")} className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums hover:text-foreground">
+												{g.steps.done}/{g.steps.total} weekly {g.steps.total === 1 ? "step" : "steps"}
+											</a>
+										)
+									}
 									onAdd={(title: string, area: Area) =>
 										createMonthGoal({ month: selected, title, area }).then(load, (e: Error) => {
 											toast.error(e.message);

@@ -1,11 +1,12 @@
 // Independent requests keep daily actions available while longer-term trends load.
-import { AlertTriangle, ArrowRight, BellRing, CalendarDays, Flame, ArrowUpRight, Sparkles, PiggyBank, Repeat, Salad, Target, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellRing, CalendarCheck2, CalendarDays, Flame, ArrowUpRight, Sparkles, PiggyBank, Repeat, Salad, Target, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { BudgetOverview, Dashboard as MoneyData, RecurringOverview } from "@life-optimizer/shared/api";
 import type { DayOverviewResponse, GoalWithProgress, HabitDaySummary, HabitWithStats } from "@life-optimizer/shared/life";
 import type { DayStatus, WeeklyReview } from "@life-optimizer/shared/meals";
-import { getBudgets, getDashboard, getHabitDays, getLifeSettings, getMealReview, getRecurring, getToday, listGoals } from "@/api";
+import type { WeekGoal, WeeksResponse } from "@life-optimizer/shared/weeks";
+import { getBudgets, getDashboard, getHabitDays, getLifeSettings, getMealReview, getRecurring, getToday, listGoals, listWeeks, updateWeekGoal } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,9 +18,11 @@ import { NextStep } from "@/components/life/next-step";
 import { Schedule } from "@/components/life/schedule";
 import { AreaIcon } from "@/components/life/area-icon";
 import { HabitCheck, StreakBadge, type HabitChange } from "@/components/life/habit-check";
+import { GoalTick } from "@/components/goals/goal-checklist";
 import { MealsToday } from "@/components/meals/meals-today";
 import { addDays, longDate, timeLeft, weekStart, toWall, shortDate } from "@/lib/dates";
 import { completion, needsCheckIn, optimistic, saveHabitChange, scheduleText } from "@/lib/habits";
+import { weekLabel } from "@/lib/weeks";
 import { cn } from "@/lib/utils";
 import { money, monthLabel } from "@/format";
 import { href } from "@/router";
@@ -73,6 +76,7 @@ export function Home() {
 	const from = today ? addDays(weekStart(today, settings.data?.week_start), -21) : null;
 	const habitDays = useLoad(today && from ? () => getHabitDays(from, today) : null, [from, today]);
 	const review = useLoad(today ? () => getMealReview(weekStart(today)) : null, [today]);
+	const week = useLoad(() => listWeeks(), [today]);
 	const [meals, setMeals] = useState<DayStatus | null>(null);
 	const [mealError, setMealError] = useState(false);
 
@@ -84,6 +88,14 @@ export function Home() {
 		day.reload();
 		habitDays.reload();
 		if (h.goal_id) goals.reload();
+	};
+
+	const tickWeekGoal = (g: WeekGoal, done: boolean) => {
+		week.setData((d) => d && { ...d, weeks: d.weeks.map((w) => ({ ...w, goals: w.goals.map((x) => (x.id === g.id ? { ...x, done_at: done ? new Date().toISOString() : null } : x)) })) });
+		updateWeekGoal(g.id, { done }).catch((e: Error) => {
+			toast.error(e.message);
+			week.reload();
+		});
 	};
 
 	return (
@@ -110,6 +122,8 @@ export function Home() {
 			<Pulse failed={{ habits: !!day.error, meals: !!day.error || mealError, money: !!fin.error, goals: !!goals.error }} day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} goals={goals.data?.goals ?? null} />
 
 			<Attention late={hour >= 17} day={day.data} meals={meals} fin={fin.data} budgets={budgets.data} subs={subs.data} goals={goals.data?.goals ?? null} />
+
+			<WeekGoalsCard data={week.data} error={week.error} onTick={tickWeekGoal} />
 
 			<div className="grid gap-4 md:gap-5 lg:grid-cols-2">
 				{day.error ? <ErrorCard title="Today" error={day.error} /> : day.data ? (
@@ -410,6 +424,39 @@ function MoneyCard({ fin, error, budgets, subs }: { fin: MoneyData | null; error
 							</a>
 						)}
 					</>
+				)}
+			</CardContent>
+		</Card>
+	);
+}
+
+// --- This week's goals --------------------------------------------------------
+
+function WeekGoalsCard({ data, error, onTick }: { data: WeeksResponse | null; error: string | null; onTick: (g: WeekGoal, done: boolean) => void }) {
+	if (error) return <ErrorCard title="Weekly goals" error={error} />;
+	if (!data) return <Skeleton className="h-32" />;
+	const goals = data.weeks.find((w) => w.week === data.current)?.goals ?? [];
+	const done = goals.filter((g) => g.done_at).length;
+	return (
+		<Card className="gap-3">
+			<CardHeader>
+				<CardTitle className="flex flex-wrap items-center gap-2">
+					<CalendarCheck2 className="size-5 text-primary" aria-hidden /> This week's goals
+					{goals.length > 0 && <span aria-live="polite" className="rounded-full bg-muted px-2 py-1 text-xs font-medium tracking-normal text-muted-foreground">{done} of {goals.length} done</span>}
+				</CardTitle>
+				<CardDescription>{weekLabel(data.current, data.week_start)}</CardDescription>
+				<CardAction><a className="home-link" href={href("/weeks")}>Weekly goals <ArrowUpRight /></a></CardAction>
+			</CardHeader>
+			<CardContent>
+				{goals.length === 0 ? (
+					<p className="text-sm text-muted-foreground">
+						{data.unfinished.length > 0 ? `${data.unfinished.length} still open from last week. ` : "Nothing planned yet. "}
+						<a className="home-link" href={href("/weeks")}>Plan this week <ArrowUpRight /></a>
+					</p>
+				) : (
+					<ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+						{goals.map((g) => <li key={g.id} className="flex py-1"><GoalTick goal={g} onToggle={(d) => onTick(g, d)} /></li>)}
+					</ul>
 				)}
 			</CardContent>
 		</Card>
